@@ -1,9 +1,10 @@
 {
-  "name": "roadsos-emergency-portal",
-  "version": "1.0.0",
-  "description": "RoadSOS — Real-time emergency assistance map portal",
+  "name": "roadsos-web-app",
+  "version": "2.0.0",
+  "description": "RoadSOS — Emergency Road Accident Response Web App",
   "scripts": {
-    "start": "serve . --listen $PORT"
+    "start": "serve . --listen ${PORT:-3000}",
+    "dev": "serve . --listen 3000"
   },
   "dependencies": {
     "serve": "^14.2.3"

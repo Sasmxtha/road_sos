@@ -1,164 +1,193 @@
-# RoadSoS — Emergency Road Accident Response App
+# RoadSOS — Emergency Road Accident Response Web App
 
-**Hackathon:** Road Safety Hackathon 2026, CoERS, IIT Madras
+**Hackathon:** Road Safety Hackathon 2026, CoERS, IIT Madras  
+**Team:** Felix_felicis
 
-RoadSoS helps accident victims and bystanders instantly locate and contact nearby emergency services during road accidents. The app works in low/no network conditions with an offline-first architecture.
+RoadSOS helps accident victims and bystanders instantly locate and contact nearby emergency services. Built as a full-featured **progressive web app** — works on any device with a browser, no installation needed.
+
+---
+
+## Live Demo
+
+Serve the `emergency-portal/` folder with any static host or run locally:
+
+```bash
+cd emergency-portal
+npm install
+npm start
+# Open http://localhost:3000
+```
 
 ---
 
 ## Features
 
-### 1. Location-Based Emergency Services
-- Detects user's GPS location in real-time
-- Shows nearest: **Hospitals, Police stations, Ambulance services, Towing services, Trauma centres, Puncture shops**
-- Display as a **sorted list** (by distance) or on an **interactive map**
-- Uses **OpenStreetMap Overpass API** for global POI data
-- Each result shows: name, distance, phone number, call button, and directions button
-
-### 2. Offline-First Architecture
-- Pre-downloads all emergency services within **50km radius** on sync
-- Stores in local **SQLite database** (sqflite)
-- When offline, serves from SQLite cache automatically
-- Shows a clear **"Offline Mode"** indicator banner
-- Auto-syncs when connection is restored (checked every 30 seconds)
-
-### 3. Smart Accident Detection
-- Monitors sensors continuously in background:
-  - **Accelerometer** — detects sudden G-force spike > 3G
-  - **GPS speed** — detects sudden drop to near 0 from >30 km/h
-- If **both triggers** fire within 3 seconds:
-  - Shows popup with **30-second countdown**
-  - If user doesn't dismiss → **auto-triggers SOS**
-- SOS sends GPS location + emergency message via SMS to saved contacts
-
-### 4. One-Tap SOS Button
-- Large **250px red SOS button** on home screen
-- On tap: immediately sends SMS with location to emergency contacts
-- Also **auto-calls** the nearest hospital/ambulance
-
-### 5. Emergency Contacts Management
-- Save up to **3 emergency contacts** (name + phone)
-- Indian mobile number validation (10 digits, starts with 6-9)
-- Contacts receive SMS during any SOS trigger
-
-### 6. Multilingual Support
-- Supports: **English, Hindi (हिंदी), Tamil (தமிழ்)**
-- 60+ translated strings in `.arb` files
-- Language selector in Settings (persisted via SharedPreferences)
-
-### 7. AI Emergency Assistant (Bonus)
-- Integrated **Cerebras LLM chatbot** for emergency guidance
-- Helps with first aid tips, locating services, and app usage
-- Accessible via floating chat button on home screen
+| Feature | Details |
+|---------|---------|
+| One-tap SOS | Sends SMS + WhatsApp to up to 3 emergency contacts with GPS link |
+| Accident Detection | DeviceMotion API (>3G spike) + GPS speed drop — auto-triggers SOS with 30s countdown |
+| Nearby Services Map | Hospitals, Police, Ambulance, Towing, Trauma Centres, Puncture Shops, Pharmacy, Fire — via OpenStreetMap Overpass API |
+| Trauma Filter | Excludes eye, dental, maternity, skin, ayurvedic, psychiatric and 20+ specialty hospitals |
+| Services List | Distance-sorted list with Call and Navigate buttons |
+| Routing | OSRM turn-by-turn directions on map |
+| AI Chatbot | Cerebras LLaMA 3.1 8B for first aid and emergency guidance |
+| Emergency Contacts | Save up to 3 contacts — stored in Supabase PostgreSQL (falls back to localStorage) |
+| Login / Register | Supabase Auth (email + password) with guest mode |
+| Live Responder Tracking | Firebase Realtime DB — responders broadcast live location on map |
+| Offline Mode | Caches services in localStorage, auto-syncs when back online |
+| 10 Languages | English, Hindi, Tamil, Telugu, Kannada, Malayalam, Bengali, Marathi, Gujarati, Punjabi |
 
 ---
 
 ## Tech Stack
 
-| Layer | Technology |
-|-------|-----------|
-| Framework | Flutter (Dart) |
-| Maps | flutter_map + OpenStreetMap tiles |
-| POI Data | OpenStreetMap Overpass API |
-| Local Database | sqflite (SQLite) |
-| Location | geolocator |
-| Sensors | sensors_plus (accelerometer) |
-| SMS/Calls | url_launcher (sms: / tel: URI) |
-| State Management | Provider |
+| Component | Technology |
+|-----------|-----------|
+| Frontend | Vanilla HTML/CSS/JS (no framework) |
+| Maps | Leaflet.js + OpenStreetMap |
+| POI Data | Overpass API (OpenStreetMap) |
+| Routing | OSRM via Leaflet Routing Machine |
+| Geocoding | Nominatim |
+| Auth + DB | Supabase (free tier — PostgreSQL + Auth) |
+| Live Tracking | Firebase Realtime Database (free tier) |
 | AI Chatbot | Cerebras API (LLaMA 3.1 8B) |
-| Environment | flutter_dotenv (.env file) |
-| Localization | flutter_localizations + .arb files |
+| Accident Detection | DeviceMotion API + Geolocation API |
+| Offline Storage | localStorage cache |
+
+---
+
+## Setup
+
+### 1. Supabase (Auth + Emergency Contacts DB) — Free
+
+1. Go to [supabase.com](https://supabase.com) → **New Project** (free, no credit card)
+2. Go to **SQL Editor** and run:
+
+```sql
+-- Profiles table
+create table profiles (
+  id uuid references auth.users primary key,
+  name text,
+  contact text,
+  aadhaar text,
+  created_at timestamptz default now()
+);
+
+-- Emergency contacts table
+-- SMS services can query: SELECT * FROM emergency_contacts WHERE user_id = '<uid>'
+create table emergency_contacts (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references auth.users not null,
+  name text not null,
+  phone text not null,
+  created_at timestamptz default now()
+);
+
+-- Row Level Security (users only see their own data)
+alter table profiles enable row level security;
+alter table emergency_contacts enable row level security;
+
+create policy "Users manage own profile"
+  on profiles for all
+  using (auth.uid() = id);
+
+create policy "Users manage own contacts"
+  on emergency_contacts for all
+  using (auth.uid() = user_id);
+```
+
+3. Go to **Settings → API** → copy **Project URL** and **anon public key**
+4. Paste into `emergency-portal/supabase-config.js`:
+
+```js
+window.SUPABASE_URL  = 'https://xxxx.supabase.co';
+window.SUPABASE_ANON = 'your_anon_key_here';
+```
+
+5. In Supabase → **Authentication → Providers** → enable **Email** provider
+
+### 2. Cerebras AI Chatbot — Free
+
+1. Get a free API key at [cloud.cerebras.ai](https://cloud.cerebras.ai)
+2. Add to `emergency-portal/supabase-config.js`:
+
+```js
+window.CEREBRAS_API_KEY = 'your_key_here';
+```
+
+### 3. Firebase Realtime DB (Live Responder Tracking) — Optional, Free
+
+Only needed if you want the live responder broadcast feature.
+
+1. Go to [console.firebase.google.com](https://console.firebase.google.com) → New Project
+2. Enable **Realtime Database** (start in test mode)
+3. Add config to `emergency-portal/firebase-config.js`:
+
+```js
+window._firebaseConfig = {
+  apiKey: '...',
+  databaseURL: 'https://your-project-default-rtdb.firebaseio.com',
+  // ... rest of config
+};
+```
 
 ---
 
 ## Project Structure
 
 ```
-lib/
-  main.dart                          # App entry point, locale, providers
-  screens/
-    home_screen.dart                 # SOS button, quick cards, offline banner
-    map_screen.dart                  # OpenStreetMap with service markers
-    services_list_screen.dart        # Sorted list of nearby services
-    settings_screen.dart             # Language, sync, contacts access
-    emergency_contacts_screen.dart   # Add/delete emergency contacts
-    signup_screen.dart               # User onboarding + profile
-    chatbot_screen.dart              # AI assistant chat interface
-  services/
-    location_service.dart            # GPS location + distance calculation
-    accident_detection_service.dart  # Accelerometer + speed monitoring
-    database_service.dart            # SQLite CRUD operations
-    sms_service.dart                 # SMS and phone call via url_launcher
-    api_service.dart                 # Overpass API + Cerebras API
-  models/
-    emergency_service.dart           # Service data model (hospital, police, etc.)
-    emergency_contact.dart           # Contact data model (name, phone)
-  widgets/
-    sos_button.dart                  # Large red SOS button widget
-    service_card.dart                # Service detail card with call/directions
-    offline_banner.dart              # Offline mode indicator banner
-  utils/
-    constants.dart                   # Colors, text styles, constants
-    helpers.dart                     # Connectivity check, formatting utilities
-  l10n/
-    app_en.arb                       # English translations
-    app_hi.arb                       # Hindi translations
-    app_ta.arb                       # Tamil translations
+emergency-portal/
+├── index.html          # Full app shell — all screens and modals
+├── bundle.js           # All app logic (auth, map, SOS, contacts, chatbot)
+├── style.css           # Complete dark theme UI
+├── supabase-config.js  # Supabase URL + anon key + Cerebras key
+├── firebase-config.js  # Firebase config (optional, live responders only)
+└── package.json        # npm serve script
 ```
 
 ---
 
-## Setup & Run
+## Database Schema (Supabase PostgreSQL)
 
-### Prerequisites
-- Flutter SDK ≥ 3.2.0
-- Android SDK (API 21+) for Android builds
+```
+auth.users              — managed by Supabase Auth
+  └── profiles          — user profile (name, contact, aadhaar)
+  └── emergency_contacts — up to 3 contacts per user (name, phone)
+                          queryable by SMS services via Supabase API
+```
 
-### Steps
+To fetch a user's contacts from an external SMS service:
+
+```js
+const { data } = await supabase
+  .from('emergency_contacts')
+  .select('name, phone')
+  .eq('user_id', userId);
+```
+
+---
+
+## Deployment
+
+Deploy `emergency-portal/` to any static host:
 
 ```bash
-# Clone and enter the project
-cd RoadSoS
+# Netlify (drag and drop the emergency-portal folder)
+# or via CLI:
+npx netlify deploy --dir emergency-portal --prod
 
-# Install dependencies
-flutter pub get
+# Vercel
+npx vercel emergency-portal
 
-# Set up environment variables
-cp .env.example .env
-# Edit .env with your API keys
-
-# Run on connected device or emulator
-flutter run
-```
-
-### Environment Variables (`.env`)
-```
-GOOGLE_PLACES_API_KEY=your_api_key_here
-CEREBRAS_API_KEY=your_cerebras_api_key_here
+# Railway (already configured via railway.json)
+# push to GitHub and connect repo in Railway dashboard
 ```
 
 ---
 
-## UI Design
+## Android Permissions (original Flutter app)
 
-- **Color scheme:** Red (#D32F2F) + White + Dark Grey
-- **Panic-friendly UI:** Large text, high contrast, big tap targets
-- **2-tap navigation:** Everything reachable within 2 taps
-- **Home screen:** SOS button (center) → Quick service cards → Bottom nav
-- **Bottom navigation:** Home | Map | Settings
-
----
-
-## Android Permissions
-
-The app requires the following permissions (configured in `AndroidManifest.xml`):
-
-- `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` — GPS
-- `ACCESS_BACKGROUND_LOCATION` — Background accident detection
-- `INTERNET` / `ACCESS_NETWORK_STATE` — API calls
-- `SEND_SMS` — Emergency SMS
-- `CALL_PHONE` — Auto-call nearest hospital
-- `HIGH_SAMPLING_RATE_SENSORS` — Accelerometer (Android 12+)
+The original Flutter source is preserved in `lib/`, `android/`, `ios/` for reference.
 
 ---
 
@@ -166,15 +195,9 @@ The app requires the following permissions (configured in `AndroidManifest.xml`)
 
 | Criteria | How It's Addressed |
 |----------|-------------------|
-| Reliability & data accuracy | SQLite cache + real-time Overpass API sync |
-| Number of contacts/services | 50km radius pre-download, 30+ results per type |
-| Offline functionality | SQLite offline-first with auto-sync |
-| Innovation | Dual-sensor accident detection (accelerometer + GPS speed) |
-| Global compatibility | OpenStreetMap works worldwide |
-
----
-
-## Team
-
-**Name:** Felix_felicis
-**Hackathon:** Road Safety Hackathon 2026, CoERS, IIT Madras
+| Reliability | localStorage cache + Overpass API with offline fallback |
+| Service coverage | 50km radius sync, 8 service categories |
+| Offline functionality | Full offline mode with auto-sync on reconnect |
+| Innovation | Dual-sensor accident detection + AI chatbot + live responder tracking |
+| Global compatibility | OpenStreetMap works worldwide, no Google Maps API needed |
+| Data persistence | Supabase PostgreSQL — contacts survive across devices and sessions |

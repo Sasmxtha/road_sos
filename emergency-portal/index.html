@@ -3,229 +3,305 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="description" content="RoadSOS — Real-time emergency assistance map. Find hospitals, ambulances, towing services, pharmacies and more near you instantly." />
   <meta name="theme-color" content="#0D1117" />
-  <title>RoadSOS — Emergency Assistance Map</title>
-
-  <!-- Google Fonts -->
+  <title>RoadSOS — Emergency Assistance</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
-
-  <!-- Leaflet CSS -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-
-  <!-- Leaflet Routing Machine CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
-
-  <!-- Main Stylesheet -->
   <link rel="stylesheet" href="style.css" />
 </head>
-
 <body>
-  <!-- ═══════════════════════════════════════════════════════
-       LOADING SCREEN
-  ═══════════════════════════════════════════════════════ -->
-  <div id="loading-screen">
-    <div class="loader-content">
-      <div class="sos-pulse-ring"></div>
-      <div class="sos-logo-wrap">
-        <svg width="56" height="56" viewBox="0 0 56 56" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <circle cx="28" cy="28" r="28" fill="#E53935" opacity="0.15"/>
-          <path d="M28 10C18.06 10 10 18.06 10 28C10 37.94 18.06 46 28 46C37.94 46 46 37.94 46 28C46 18.06 37.94 10 28 10ZM28 42C20.27 42 14 35.73 14 28C14 20.27 20.27 14 28 14C35.73 14 42 20.27 42 28C42 35.73 35.73 42 28 42Z" fill="#E53935"/>
-          <path d="M26 20H30V30H26V20ZM26 32H30V36H26V32Z" fill="#E53935"/>
-        </svg>
-      </div>
-      <h2 class="loader-title">RoadSOS</h2>
-      <p class="loader-sub" id="loader-status">Detecting your location…</p>
-      <div class="loader-bar-wrap"><div class="loader-bar" id="loader-bar"></div></div>
-    </div>
-  </div>
 
-  <!-- ═══════════════════════════════════════════════════════
-       TOP NAV
-  ═══════════════════════════════════════════════════════ -->
-  <header id="top-nav">
-    <div class="nav-brand">
-      <span class="brand-icon">🚨</span>
-      <span class="brand-name">RoadSOS</span>
-      <span class="brand-badge">LIVE</span>
+<!-- LOADING -->
+<div id="loading-screen">
+  <div class="loader-content">
+    <div class="sos-pulse-ring"></div>
+    <div class="sos-logo-wrap">🚨</div>
+    <h2 class="loader-title">RoadSOS</h2>
+    <p class="loader-sub" id="loader-status">Initializing…</p>
+    <div class="loader-bar-wrap"><div class="loader-bar"></div></div>
+  </div>
+</div>
+
+<!-- LOGIN -->
+<div id="login-screen" class="screen hidden">
+  <div class="signup-wrap">
+    <div class="signup-header">
+      <div class="signup-logo"><span>🚨</span><div><div class="signup-title">RoadSOS</div><div class="signup-subtitle">Emergency Response App</div></div></div>
     </div>
+    <div class="auth-tabs">
+      <button class="auth-tab active" id="tab-login-btn" onclick="switchAuthTab('login')">Login</button>
+      <button class="auth-tab" id="tab-register-btn" onclick="switchAuthTab('register')">Register</button>
+    </div>
+    <form id="login-form" class="auth-form">
+      <div class="form-group"><label>Email</label><input type="email" id="login-email" placeholder="you@email.com" /></div>
+      <div class="form-group"><label>Password</label><input type="password" id="login-password" placeholder="••••••••" /></div>
+      <span class="field-error" id="login-err"></span>
+      <button type="submit" class="btn-sos-submit">Login</button>
+      <button type="button" class="btn-skip" onclick="continueAsGuest()">Continue as Guest</button>
+    </form>
+    <form id="register-form" class="auth-form hidden">
+      <div class="form-group"><label>Full Name</label><input type="text" id="reg-name" placeholder="Your full name" /></div>
+      <div class="form-group"><label>Email</label><input type="email" id="reg-email" placeholder="you@email.com" /></div>
+      <div class="form-group"><label>Password</label><input type="password" id="reg-password" placeholder="Min 6 characters" /></div>
+      <span class="field-error" id="register-err"></span>
+      <button type="submit" class="btn-sos-submit">Create Account</button>
+      <button type="button" class="btn-skip" onclick="continueAsGuest()">Continue as Guest</button>
+    </form>
+  </div>
+</div>
+
+<!-- SIGNUP -->
+<div id="signup-screen" class="screen hidden">
+  <div class="signup-wrap">
+    <div class="signup-header">
+      <div class="signup-logo"><span>🚨</span><div><div class="signup-title">RoadSOS</div><div class="signup-subtitle">Emergency Setup</div></div></div>
+      <p class="signup-desc">Complete your profile to enable emergency features.</p>
+    </div>
+    <form id="signup-form">
+      <div class="form-section-label"><span class="section-bar blue"></span><span>Personal Details</span></div>
+      <div class="form-group"><label>Full Name</label><input type="text" id="su-name" required placeholder="Your full name" /></div>
+      <div class="form-group"><label>Your Contact Number</label>
+        <div class="input-prefix-wrap"><span class="input-prefix">+91</span><input type="tel" id="su-contact" maxlength="10" placeholder="9876543210" /></div>
+        <span class="field-error" id="su-contact-err"></span>
+      </div>
+      <div class="form-group"><label>Aadhaar Number</label>
+        <input type="text" id="su-aadhaar" maxlength="12" placeholder="123456789012" inputmode="numeric" />
+        <span class="field-error" id="su-aadhaar-err"></span>
+      </div>
+      <div class="form-section-label" style="margin-top:20px"><span class="section-bar green"></span><span>Emergency Contact</span></div>
+      <p class="form-hint">This contact receives SMS &amp; WhatsApp SOS alerts.</p>
+      <div class="form-group"><label>Contact Name</label><input type="text" id="su-em-name" placeholder="Contact's name" /></div>
+      <div class="form-group"><label>Contact Number</label>
+        <div class="input-prefix-wrap"><span class="input-prefix">+91</span><input type="tel" id="su-em-contact" maxlength="10" placeholder="9876543210" /></div>
+        <span class="field-error" id="su-em-contact-err"></span>
+      </div>
+      <button type="submit" class="btn-sos-submit">Complete Setup</button>
+      <button type="button" id="btn-skip-signup" class="btn-skip">Skip for now (testing)</button>
+    </form>
+  </div>
+</div>
+
+<!-- MAIN APP -->
+<div id="main-app" class="hidden">
+  <header id="top-nav">
+    <div class="nav-brand"><span>🚨</span><span class="brand-name">RoadSOS</span><span class="brand-badge">LIVE</span></div>
+    <div class="nav-center"><span>📍</span><span id="nav-address" class="nav-address">Fetching location…</span></div>
     <div class="nav-actions">
-      <button id="btn-my-location" class="nav-btn" title="Go to my location">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="9"/></svg>
-      </button>
-      <button id="btn-sos" class="sos-btn-top" title="Emergency SOS">SOS</button>
-      <button id="btn-menu-toggle" class="nav-btn menu-toggle" title="Toggle panel">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
-      </button>
+      <div id="connectivity-badge" class="conn-badge offline"><span class="conn-dot"></span><span class="conn-label">Offline</span></div>
+      <button id="btn-chatbot-open" class="nav-btn purple-btn" title="AI Assistant">🤖</button>
     </div>
   </header>
+  <div id="offline-banner" class="offline-banner hidden">📶 Offline Mode — Using Cached Services</div>
+  <nav id="bottom-nav">
+    <button class="bnav-item active" data-tab="home"><span class="bnav-icon">🏠</span><span>Home</span></button>
+    <button class="bnav-item" data-tab="map"><span class="bnav-icon">🗺</span><span>Map</span></button>
+    <button class="bnav-item" data-tab="settings"><span class="bnav-icon">⚙️</span><span>Settings</span></button>
+  </nav>
 
-  <!-- ═══════════════════════════════════════════════════════
-       MAIN LAYOUT
-  ═══════════════════════════════════════════════════════ -->
-  <div id="app-layout">
-
-    <!-- ── SIDEBAR PANEL ── -->
-    <aside id="side-panel" class="panel-open">
-
-      <!-- Search bar -->
-      <div class="panel-search-wrap">
-        <svg class="search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-        <input type="text" id="search-input" placeholder="Search services near you…" autocomplete="off" />
-        <button id="search-clear" class="search-clear-btn" title="Clear search">×</button>
-      </div>
-
-      <!-- Service filter chips -->
-      <div class="category-chips" id="category-chips">
-        <button class="chip active" data-cat="all" id="chip-all">All</button>
-        <button class="chip" data-cat="hospital" id="chip-hospital">🏥 Hospital</button>
-        <button class="chip" data-cat="ambulance" id="chip-ambulance">🚑 Ambulance</button>
-        <button class="chip" data-cat="pharmacy" id="chip-pharmacy">💊 Pharmacy</button>
-        <button class="chip" data-cat="towing" id="chip-towing">🚛 Towing</button>
-        <button class="chip" data-cat="puncture" id="chip-puncture">🔧 Puncture</button>
-        <button class="chip" data-cat="trauma" id="chip-trauma">🩺 Trauma</button>
-        <button class="chip" data-cat="police" id="chip-police">🚔 Police</button>
-        <button class="chip" data-cat="fire" id="chip-fire">🚒 Fire</button>
-      </div>
-
-      <!-- Location info bar -->
-      <div class="location-bar" id="location-bar">
-        <div class="loc-dot pulse-green" id="loc-dot"></div>
-        <span id="location-text">Detecting location…</span>
-        <span id="location-accuracy" class="loc-accuracy"></span>
-      </div>
-
-      <!-- Live Services List -->
-      <div class="services-header">
-        <h3 class="section-title">Nearby Services</h3>
-        <span id="services-count" class="badge-count">—</span>
-      </div>
-      <div id="services-list" class="services-list">
-        <div class="empty-state">
-          <span class="empty-icon">📍</span>
-          <p>Fetching nearby services…</p>
+  <!-- HOME TAB -->
+  <div id="tab-home" class="tab-content active">
+    <div class="home-scroll">
+      <div class="sos-section">
+        <p class="sos-hint">Tap the button below to send instant alert to emergency contacts</p>
+        <div class="sos-btn-wrap">
+          <div class="sos-ring sos-ring-1"></div>
+          <div class="sos-ring sos-ring-2"></div>
+          <button id="btn-sos-main" class="sos-btn-main"><span class="sos-btn-label">SOS</span><span class="sos-btn-sub">EMERGENCY</span></button>
         </div>
+        <button id="btn-whatsapp-sos" class="btn-whatsapp-sos">💬 WhatsApp SOS</button>
       </div>
-
-      <!-- Live Responders Section -->
-      <div class="services-header" style="margin-top:16px">
-        <h3 class="section-title">🔴 Live Responders</h3>
-        <span id="responders-count" class="badge-count">0</span>
-      </div>
-      <div id="responders-list" class="services-list">
-        <div class="empty-state">
-          <span class="empty-icon">📡</span>
-          <p>No live responders yet</p>
+      <div class="services-section">
+        <div class="section-header"><span class="section-bar blue"></span><span>Nearby Services</span></div>
+        <div class="service-tiles">
+          <div class="service-tile" data-type="hospital"><div class="tile-icon" style="background:rgba(229,57,53,0.12)">🏥</div><span>Hospital</span></div>
+          <div class="service-tile" data-type="police"><div class="tile-icon" style="background:rgba(88,166,255,0.12)">🚔</div><span>Police</span></div>
+          <div class="service-tile" data-type="ambulance"><div class="tile-icon" style="background:rgba(240,136,62,0.12)">🚑</div><span>Ambulance</span></div>
+          <div class="service-tile" data-type="towing"><div class="tile-icon" style="background:rgba(57,210,192,0.12)">🚛</div><span>Towing</span></div>
+          <div class="service-tile" data-type="trauma"><div class="tile-icon" style="background:rgba(188,140,255,0.12)">🩺</div><span>Trauma</span></div>
+          <div class="service-tile" data-type="puncture"><div class="tile-icon" style="background:rgba(63,185,80,0.12)">🔧</div><span>Puncture</span></div>
         </div>
+        <p class="tile-hint">Tap a card to see nearby services</p>
       </div>
-
-      <!-- Mode toggle: am I a responder? -->
-      <div class="responder-mode-wrap">
-        <label class="toggle-label" for="responder-toggle">
-          <span>I am a Responder / Driver</span>
-          <div class="toggle-switch">
-            <input type="checkbox" id="responder-toggle" />
-            <span class="slider"></span>
-          </div>
-        </label>
-        <div id="responder-form" class="responder-form hidden">
-          <input type="text" id="resp-name" placeholder="Your name / vehicle" class="form-input" />
-          <select id="resp-type" class="form-input">
-            <option value="ambulance">🚑 Ambulance</option>
-            <option value="towing">🚛 Towing</option>
-            <option value="puncture">🔧 Puncture Shop</option>
-            <option value="police">🚔 Police</option>
-            <option value="fire">🚒 Fire Brigade</option>
-          </select>
-          <button id="btn-start-tracking" class="btn-primary">Start Broadcasting Location</button>
-          <button id="btn-stop-tracking" class="btn-danger hidden">⏹ Stop Broadcasting</button>
-        </div>
-      </div>
-
-    </aside>
-
-    <!-- ── MAP CONTAINER ── -->
-    <main id="map-container">
-      <div id="map"></div>
-
-      <!-- Floating ETA card -->
-      <div id="eta-card" class="eta-card hidden">
-        <button id="eta-close" class="eta-close">×</button>
-        <div class="eta-header">
-          <span id="eta-icon">🚑</span>
-          <div>
-            <p id="eta-name" class="eta-name">Service Name</p>
-            <p id="eta-type" class="eta-type">Type</p>
-          </div>
-        </div>
-        <div class="eta-stats">
-          <div class="eta-stat">
-            <span class="eta-val" id="eta-distance">—</span>
-            <span class="eta-key">Distance</span>
-          </div>
-          <div class="eta-divider"></div>
-          <div class="eta-stat">
-            <span class="eta-val" id="eta-time">—</span>
-            <span class="eta-key">ETA</span>
-          </div>
-        </div>
-        <button id="btn-navigate" class="btn-primary" style="margin-top:10px;width:100%">🗺 Get Directions</button>
-      </div>
-
-      <!-- Map attribution overlay -->
-      <div id="map-legend" class="map-legend">
-        <span>📍 You</span>
-        <span>🚑 Ambulance</span>
-        <span>🏥 Hospital</span>
-        <span>💊 Pharmacy</span>
-        <span>🚛 Towing</span>
-        <span>🔧 Puncture</span>
-        <span>🚔 Police</span>
-        <span>🚒 Fire</span>
-      </div>
-    </main>
-  </div>
-
-  <!-- ═══════════════════════════════════════════════════════
-       SOS MODAL
-  ═══════════════════════════════════════════════════════ -->
-  <div id="sos-modal" class="modal-overlay hidden">
-    <div class="modal-card sos-modal-card">
-      <div class="sos-pulse-icon">🚨</div>
-      <h2 class="modal-title">Emergency SOS</h2>
-      <p class="modal-sub" id="sos-location-text">Fetching your coordinates…</p>
-      <div class="sos-actions">
-        <a id="sos-call-112" href="tel:112" class="btn-sos-action btn-red">📞 Call 112</a>
-        <a id="sos-call-108" href="tel:108" class="btn-sos-action btn-orange">🚑 Call 108 (Ambulance)</a>
-        <a id="sos-call-101" href="tel:101" class="btn-sos-action btn-blue">🚒 Call 101 (Fire)</a>
-        <a id="sos-call-100" href="tel:100" class="btn-sos-action btn-green">🚔 Call 100 (Police)</a>
-        <button id="sos-share-location" class="btn-sos-action btn-purple">📤 Share My Location</button>
-      </div>
-      <button id="sos-close" class="btn-close-modal">Close</button>
     </div>
   </div>
 
-  <!-- ═══════════════════════════════════════════════════════
-       TOAST NOTIFICATION
-  ═══════════════════════════════════════════════════════ -->
-  <div id="toast-container"></div>
+  <!-- MAP TAB -->
+  <div id="tab-map" class="tab-content">
+    <div id="map-toolbar">
+      <div class="panel-search-wrap">
+        <span class="search-icon-txt">🔍</span>
+        <input type="text" id="search-input" placeholder="Search services…" autocomplete="off" />
+        <button id="search-clear" class="search-clear-btn">×</button>
+      </div>
+      <div class="category-chips" id="category-chips">
+        <button class="chip active" data-cat="all">All</button>
+        <button class="chip" data-cat="hospital">🏥 Hospital</button>
+        <button class="chip" data-cat="ambulance">🚑 Ambulance</button>
+        <button class="chip" data-cat="pharmacy">💊 Pharmacy</button>
+        <button class="chip" data-cat="towing">🚛 Towing</button>
+        <button class="chip" data-cat="puncture">🔧 Puncture</button>
+        <button class="chip" data-cat="trauma">🩺 Trauma</button>
+        <button class="chip" data-cat="police">🚔 Police</button>
+        <button class="chip" data-cat="fire">🚒 Fire</button>
+      </div>
+    </div>
+    <div id="map-layout">
+      <div id="map"></div>
+      <div id="services-panel">
+        <div class="services-header"><span class="section-title">Nearby Services</span><span id="services-count" class="badge-count">—</span></div>
+        <div id="services-list" class="services-list"><div class="empty-state"><span>📍</span><p>Fetching…</p></div></div>
+        <div class="services-header" style="margin-top:12px"><span class="section-title">🔴 Live Responders</span><span id="responders-count" class="badge-count">0</span></div>
+        <div id="responders-list" class="services-list"><div class="empty-state"><span>📡</span><p>No live responders</p></div></div>
+        <div class="responder-mode-wrap">
+          <label class="toggle-label" for="responder-toggle"><span>I am a Responder</span>
+            <div class="toggle-switch"><input type="checkbox" id="responder-toggle"/><span class="slider"></span></div>
+          </label>
+          <div id="responder-form" class="responder-form hidden">
+            <input type="text" id="resp-name" placeholder="Your name / vehicle" class="form-input" />
+            <select id="resp-type" class="form-input">
+              <option value="ambulance">🚑 Ambulance</option>
+              <option value="towing">🚛 Towing</option>
+              <option value="puncture">🔧 Puncture Shop</option>
+              <option value="police">🚔 Police</option>
+              <option value="fire">🚒 Fire Brigade</option>
+            </select>
+            <button id="btn-start-tracking" class="btn-primary">Start Broadcasting</button>
+            <button id="btn-stop-tracking" class="btn-danger hidden">⏹ Stop</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="eta-card" class="eta-card hidden">
+      <button id="eta-close" class="eta-close">×</button>
+      <div class="eta-header"><span id="eta-icon">🚑</span><div><p id="eta-name" class="eta-name">Service</p><p id="eta-type" class="eta-type">Type</p></div></div>
+      <div class="eta-stats">
+        <div class="eta-stat"><span class="eta-val" id="eta-distance">—</span><span class="eta-key">Distance</span></div>
+        <div class="eta-divider"></div>
+        <div class="eta-stat"><span class="eta-val" id="eta-time">—</span><span class="eta-key">ETA</span></div>
+      </div>
+      <button id="btn-navigate" class="btn-primary" style="margin-top:10px;width:100%">🗺 Get Directions</button>
+    </div>
+    <button id="btn-my-location" class="fab-location">📍</button>
+  </div>
 
-  <!-- ═══════════════════════════════════════════════════════
-       SCRIPTS — ORDER MATTERS
-  ═══════════════════════════════════════════════════════ -->
-  <!-- Leaflet JS -->
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- SETTINGS TAB -->
+  <div id="tab-settings" class="tab-content">
+    <div class="settings-scroll">
+      <div class="settings-section-label">GENERAL</div>
+      <div class="settings-tile" id="btn-language"><div class="settings-tile-icon" style="background:rgba(88,166,255,0.12)">🌐</div><div class="settings-tile-info"><div class="settings-tile-title">Language</div><div class="settings-tile-sub" id="current-language-label">English</div></div><span class="settings-chevron">›</span></div>
+      <div class="settings-section-label">EMERGENCY</div>
+      <div class="settings-tile" id="btn-contacts"><div class="settings-tile-icon" style="background:rgba(63,185,80,0.12)">📞</div><div class="settings-tile-info"><div class="settings-tile-title">Emergency Contacts</div><div class="settings-tile-sub">Manage SOS contacts</div></div><span class="settings-chevron">›</span></div>
+      <div class="settings-tile" id="btn-sync"><div class="settings-tile-icon" style="background:rgba(240,136,62,0.12)">🔄</div><div class="settings-tile-info"><div class="settings-tile-title">Sync Offline Data</div><div class="settings-tile-sub">Download services within 50km</div></div><span class="settings-chevron">›</span></div>
+      <div class="settings-section-label">ABOUT</div>
+      <div class="settings-tile"><div class="settings-tile-icon" style="background:rgba(188,140,255,0.12)">ℹ️</div><div class="settings-tile-info"><div class="settings-tile-title">Version</div><div class="settings-tile-sub">1.0.0</div></div></div>
+      <div class="settings-section-label">ACCOUNT</div>
+      <div class="settings-tile" id="user-info-tile"><div class="settings-tile-icon" style="background:rgba(88,166,255,0.12)">👤</div><div class="settings-tile-info"><div class="settings-tile-title" id="user-display-name">Guest</div><div class="settings-tile-sub" id="user-display-email">Not logged in</div></div></div>
+      <div class="settings-tile" id="btn-logout" style="cursor:pointer"><div class="settings-tile-icon" style="background:rgba(229,57,53,0.12)">🚪</div><div class="settings-tile-info"><div class="settings-tile-title" style="color:#E53935">Logout</div><div class="settings-tile-sub">Sign out of your account</div></div></div>
+    </div>
+  </div>
+</div>
 
-  <!-- Leaflet Routing Machine -->
-  <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+<!-- MODALS -->
+<div id="services-list-modal" class="modal-overlay hidden">
+  <div class="modal-card services-modal-card">
+    <div class="modal-header"><span id="svc-modal-title">Nearby Services</span><button class="modal-close-btn" onclick="closeModal('services-list-modal')">×</button></div>
+    <div id="svc-modal-count" class="svc-modal-count"></div>
+    <div id="svc-modal-list" class="svc-modal-list"><div class="empty-state"><span>⏳</span><p>Loading…</p></div></div>
+  </div>
+</div>
 
-  <!-- Firebase SDK (v9 compat mode — works with plain script tags) -->
-  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<div id="contacts-modal" class="modal-overlay hidden">
+  <div class="modal-card contacts-modal-card">
+    <div class="modal-header"><span>Emergency Contacts</span><button class="modal-close-btn" onclick="closeModal('contacts-modal')">×</button></div>
+    <div class="contacts-info-box">ℹ️ These contacts receive SMS + WhatsApp with your GPS location when SOS is triggered.</div>
+    <div id="contacts-list" class="contacts-list"></div>
+    <button id="btn-add-contact" class="btn-primary" style="width:100%;margin-top:12px">+ Add Contact</button>
+  </div>
+</div>
 
-  <!-- App module (firebase-config.js is imported inside app.js) -->
-  <script src="app.js" type="module"></script>
+<div id="add-contact-modal" class="modal-overlay hidden">
+  <div class="modal-card add-contact-card">
+    <div class="modal-header"><span>Add Emergency Contact</span><button class="modal-close-btn" onclick="closeModal('add-contact-modal')">×</button></div>
+    <div class="form-group"><label>Name</label><input type="text" id="ac-name" placeholder="Contact name" /></div>
+    <div class="form-group"><label>Phone Number</label>
+      <div class="input-prefix-wrap"><span class="input-prefix">+91</span><input type="tel" id="ac-phone" maxlength="10" placeholder="9876543210" /></div>
+      <span class="field-error" id="ac-phone-err"></span>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:16px">
+      <button class="btn-secondary" onclick="closeModal('add-contact-modal')" style="flex:1">Cancel</button>
+      <button id="btn-save-contact" class="btn-primary" style="flex:1">Save</button>
+    </div>
+  </div>
+</div>
+
+<div id="language-modal" class="modal-overlay hidden">
+  <div class="modal-card language-modal-card">
+    <div class="modal-header"><span>Select Language</span><button class="modal-close-btn" onclick="closeModal('language-modal')">×</button></div>
+    <div class="language-list" id="language-list"></div>
+  </div>
+</div>
+
+<div id="sos-modal" class="modal-overlay hidden">
+  <div class="modal-card sos-modal-card">
+    <div class="sos-pulse-icon">🚨</div>
+    <h2 class="modal-title">Emergency SOS</h2>
+    <p class="modal-sub" id="sos-location-text">Fetching coordinates…</p>
+    <div class="sos-actions">
+      <a href="tel:112" class="btn-sos-action btn-red">📞 Call 112 (Emergency)</a>
+      <a href="tel:108" class="btn-sos-action btn-orange">🚑 Call 108 (Ambulance)</a>
+      <a href="tel:101" class="btn-sos-action btn-blue">🚒 Call 101 (Fire)</a>
+      <a href="tel:100" class="btn-sos-action btn-green">🚔 Call 100 (Police)</a>
+      <button onclick="sosSendSMS()" class="btn-sos-action btn-red">💬 Send SMS to Contacts</button>
+      <button onclick="sosWhatsApp()" class="btn-sos-action btn-green">💚 WhatsApp SOS</button>
+      <button onclick="sosShareLocation()" class="btn-sos-action btn-purple">📤 Share My Location</button>
+    </div>
+    <button onclick="closeModal('sos-modal')" class="btn-close-modal">Close</button>
+  </div>
+</div>
+
+<div id="accident-modal" class="modal-overlay hidden">
+  <div class="modal-card accident-modal-card">
+    <div class="accident-modal-header"><span style="font-size:1.8rem">⚠️</span><h2 class="accident-title">Accident Detected!</h2></div>
+    <p class="accident-desc">Possible accident detected. Sending SOS automatically in:</p>
+    <div class="accident-countdown-wrap"><div class="accident-countdown" id="accident-countdown">30</div><div style="font-size:0.78rem;color:#6E7681">seconds</div></div>
+    <div class="accident-actions">
+      <button id="btn-im-ok" class="btn-ok">I'm OK</button>
+      <button id="btn-send-sos-now" class="btn-sos-now">Send SOS Now</button>
+    </div>
+  </div>
+</div>
+
+<div id="chatbot-panel" class="chatbot-panel hidden">
+  <div class="chatbot-header">
+    <div class="chatbot-title-wrap"><span>🤖</span><span>AI Assistant</span></div>
+    <button id="btn-chatbot-close" class="modal-close-btn">×</button>
+  </div>
+  <div id="chatbot-messages" class="chatbot-messages">
+    <div class="chatbot-empty"><div style="font-size:2.5rem">✨</div><div class="chatbot-empty-title">RoadSOS AI</div><div class="chatbot-empty-sub">Ask about hospitals, first aid, or emergency tips!</div></div>
+  </div>
+  <div id="chatbot-typing" class="chatbot-typing hidden">
+    <span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>
+    <span style="margin-left:8px;color:#6E7681;font-size:0.8rem">Thinking…</span>
+  </div>
+  <div class="chatbot-input-wrap">
+    <input type="text" id="chatbot-input" placeholder="Type your message…" />
+    <button id="btn-chatbot-send" class="chatbot-send-btn">➤</button>
+  </div>
+</div>
+
+<div id="toast-container"></div>
+
+<!-- ALL SCRIPTS — plain (no type=module) -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+<!-- Supabase JS client (free, no Firebase needed) -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<!-- Firebase only needed for live responder tracking -->
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="supabase-config.js"></script>
+<script src="bundle.js"></script>
 </body>
 </html>

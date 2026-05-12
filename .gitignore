@@ -45,3 +45,8 @@ app.*.map.json
 /android/app/release
 
 .env
+
+# Node
+node_modules/
+emergency-portal/node_modules/
+emergency-portal/package-lock.json
