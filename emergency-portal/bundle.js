@@ -185,7 +185,7 @@ function getRoute(svc){if(!map||!userLocation)return;if(routingControl){map.remo
 
 // ── SOS ───────────────────────────────────────────────────────────
 function buildMsg(lat,lng,addr){return`🚨 EMERGENCY! I need help!\nLocation: ${addr}\nGPS: https://maps.google.com/?q=${lat},${lng}`;}
-async function triggerSOS(){const contacts=await dbGetContacts();if(!contacts.length){toast(t('noContactsWarning'),'error');openModal('contacts-modal');renderContactsList();return;}const lat=userLocation?.lat||0,lng=userLocation?.lng||0,addr=$('nav-address')?.textContent||'Unknown';const msg=buildMsg(lat,lng,addr);try{const res=await fetch('/api/sendsms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({numbers:contacts.map(c=>c.phone),message:msg})});const d=await res.json();if(d.success)toast('SMS SOS sent via Fast2SMS!','success');else toast('Failed to send SMS','error');}catch(e){console.error('Fast2SMS Error',e);toast('Failed to send SMS','error');}toast(t('sosSent').replace('{count}',contacts.length),'success');callNearestHospital();}
+async function triggerSOS(){const contacts=await dbGetContacts();if(!contacts.length){toast(t('noContactsWarning'),'error');openModal('contacts-modal');renderContactsList();return;}const lat=userLocation?.lat||0,lng=userLocation?.lng||0,addr=$('nav-address')?.textContent||'Unknown';const msg=buildMsg(lat,lng,addr);try{const res=await fetch('/api/sendsms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({numbers:contacts.map(c=>c.phone),message:msg})});const d=await res.json();if(d.success){toast('✅ SMS SOS sent!','success');}else{const errMsg=d.error||JSON.stringify(d);toast(`SMS Error: ${errMsg}`,'error',6000);console.error('Fast2SMS error:',d);}}catch(e){console.error('Fast2SMS fetch error',e);toast(`SMS failed: ${e.message}`,'error',5000);}toast(t('sosSent').replace('{count}',contacts.length),'success');callNearestHospital();}
 async function triggerWhatsAppSOS(){const contacts=await dbGetContacts();if(!contacts.length){toast(t('noContactsWarning'),'error');return;}const lat=userLocation?.lat||0,lng=userLocation?.lng||0,addr=$('nav-address')?.textContent||'Unknown';window.open(`https://wa.me/${contacts[0].phone.replace(/\D/g,'')}?text=${encodeURIComponent(buildMsg(lat,lng,addr))}`,'_blank');toast('WhatsApp SOS opened!','success');}
 function callNearestHospital(){try{const c=JSON.parse(localStorage.getItem('cache_hospital')||'[]');if(!c.length||!userLocation)return;const n=c.reduce((b,h)=>{const d=haversineKm(userLocation.lat,userLocation.lng,h.lat,h.lng);return(!b||d<b.d)?{...h,d}:b;},null);if(n?.phone)window.open(`tel:${n.phone}`,'_blank');}catch{}}
 window.sosSendSMS=triggerSOS;window.sosWhatsApp=triggerWhatsAppSOS;
@@ -246,22 +246,54 @@ function startResponderBroadcast(){if(!db){toast('Firebase RTDB not configured f
 function stopResponderBroadcast(){if(!db||!responderUid)return;db.ref(`responders/${responderUid}/active`).set(false);isResponder=false;responderUid=null;$('btn-start-tracking')?.classList.remove('hidden');$('btn-stop-tracking')?.classList.add('hidden');toast('Stopped broadcasting','info');}
 
 // ── Initialization (Appended) ─────────────────────────────────────
+async function getIPLocation() {
+  try {
+    const r = await fetch('https://ipapi.co/json/');
+    const d = await r.json();
+    if (d.latitude && d.longitude) return { lat: d.latitude, lng: d.longitude, city: d.city };
+  } catch(e) {}
+  return null;
+}
+
 async function bootstrapApp() {
   if (bootstrapped) return;
   bootstrapped = true;
   let lat = 20.5937, lng = 78.9629;
+  let located = false;
+
+  // Try GPS first
   if(navigator.geolocation) {
     try {
-      const pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, {enableHighAccuracy: true, timeout: 5000}));
+      const pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, {enableHighAccuracy: true, timeout: 6000}));
       lat = pos.coords.latitude; lng = pos.coords.longitude;
-      const el = $('nav-address');
-      if(el) el.textContent = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-    } catch(e) {}
+      located = true;
+    } catch(e) { console.warn('GPS denied, trying IP location...'); }
   }
+
+  // Fallback to IP-based location
+  if (!located) {
+    const ipLoc = await getIPLocation();
+    if (ipLoc) { lat = ipLoc.lat; lng = ipLoc.lng; located = true; toast(`📍 Location from IP: ${ipLoc.city||''}`, 'info', 3000); }
+  }
+
   userLocation = { lat, lng };
+  const addrEl = $('nav-address');
+  if(addrEl) addrEl.textContent = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+
   initMap(lat, lng);
-  const services = await fetchServices(lat, lng, 'all', 10000);
-  renderServices(services);
+
+  // Search wider radius (25km) since IP location is less precise
+  const radius = located ? 15000 : 25000;
+  toast('🔍 Finding nearby services...', 'info', 2000);
+  const services = await fetchServices(lat, lng, 'all', radius);
+  if (services.length === 0) {
+    // Try even wider if nothing found
+    const moreServices = await fetchServices(lat, lng, 'all', 50000);
+    renderServices(moreServices);
+    if (moreServices.length === 0) toast('No services mapped near you on OpenStreetMap', 'warning', 4000);
+  } else {
+    renderServices(services);
+  }
   try { listenToLiveResponders(); } catch(e) {}
   initAccidentDetection();
 }
