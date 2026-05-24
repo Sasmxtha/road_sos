@@ -80,7 +80,20 @@ function bindAuthForms(){
     e.preventDefault();
     const email=$('login-email')?.value.trim(),pass=$('login-password')?.value,errEl=$('login-err');
     if(!email||!pass){if(errEl)errEl.textContent='Please fill all fields';return;}
-    if(!sbReady){toast('Supabase not configured — continuing as guest','warning');window.continueAsGuest();return;}
+    if(!sbReady){
+      const localUserStr = localStorage.getItem('localUser_' + email);
+      if(localUserStr){
+        const user = JSON.parse(localUserStr);
+        if(user.pass === pass){
+          currentUser = user; localStorage.setItem('isSignedUp','true'); isGuest = false;
+          if(localStorage.getItem('profileDone')==='true'){showScreen('main-app');updateUserUI();bindMainEvents();bootstrapApp();}
+          else showScreen('signup-screen');
+          return;
+        }
+      }
+      if(errEl)errEl.textContent='Incorrect email or password.';
+      return;
+    }
     const{data,error}=await _sb.auth.signInWithPassword({email,password:pass});
     if(error){if(errEl)errEl.textContent=friendlyError(error.message);return;}
     currentUser=data.user;localStorage.setItem('isSignedUp','true');
@@ -92,7 +105,15 @@ function bindAuthForms(){
     const name=$('reg-name')?.value.trim(),email=$('reg-email')?.value.trim(),pass=$('reg-password')?.value,errEl=$('register-err');
     if(!name||!email||!pass){if(errEl)errEl.textContent='Please fill all fields';return;}
     if(pass.length<6){if(errEl)errEl.textContent='Password must be at least 6 characters';return;}
-    if(!sbReady){toast('Supabase not configured — continuing as guest','warning');window.continueAsGuest();return;}
+    if(!sbReady){
+      if(localStorage.getItem('localUser_' + email)){ if(errEl)errEl.textContent='Email already registered. Please login.'; return; }
+      const user = { id: genId(), name, email, pass, user_metadata: { name } };
+      localStorage.setItem('localUser_' + email, JSON.stringify(user));
+      currentUser = user; localStorage.setItem('isSignedUp','true'); isGuest = false;
+      toast('Account created successfully!','success');
+      showScreen('signup-screen');
+      return;
+    }
     const{data,error}=await _sb.auth.signUp({email,password:pass,options:{data:{name}}});
     if(error){if(errEl)errEl.textContent=friendlyError(error.message);return;}
     currentUser=data.user;localStorage.setItem('isSignedUp','true');
@@ -164,7 +185,7 @@ function getRoute(svc){if(!map||!userLocation)return;if(routingControl){map.remo
 
 // ── SOS ───────────────────────────────────────────────────────────
 function buildMsg(lat,lng,addr){return`🚨 EMERGENCY! I need help!\nLocation: ${addr}\nGPS: https://maps.google.com/?q=${lat},${lng}`;}
-async function triggerSOS(){const contacts=await dbGetContacts();if(!contacts.length){toast(t('noContactsWarning'),'error');openModal('contacts-modal');renderContactsList();return;}const lat=userLocation?.lat||0,lng=userLocation?.lng||0,addr=$('nav-address')?.textContent||'Unknown';const msg=buildMsg(lat,lng,addr);window.open(`sms:${contacts.map(c=>c.phone).join(',')}?body=${encodeURIComponent(msg)}`,'_blank');toast(t('sosSent').replace('{count}',contacts.length),'success');callNearestHospital();}
+async function triggerSOS(){const contacts=await dbGetContacts();if(!contacts.length){toast(t('noContactsWarning'),'error');openModal('contacts-modal');renderContactsList();return;}const lat=userLocation?.lat||0,lng=userLocation?.lng||0,addr=$('nav-address')?.textContent||'Unknown';const msg=buildMsg(lat,lng,addr);try{const res=await fetch('/api/sendsms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({numbers:contacts.map(c=>c.phone),message:msg})});const d=await res.json();if(d.success)toast('SMS SOS sent via Fast2SMS!','success');else toast('Failed to send SMS','error');}catch(e){console.error('Fast2SMS Error',e);toast('Failed to send SMS','error');}toast(t('sosSent').replace('{count}',contacts.length),'success');callNearestHospital();}
 async function triggerWhatsAppSOS(){const contacts=await dbGetContacts();if(!contacts.length){toast(t('noContactsWarning'),'error');return;}const lat=userLocation?.lat||0,lng=userLocation?.lng||0,addr=$('nav-address')?.textContent||'Unknown';window.open(`https://wa.me/${contacts[0].phone.replace(/\D/g,'')}?text=${encodeURIComponent(buildMsg(lat,lng,addr))}`,'_blank');toast('WhatsApp SOS opened!','success');}
 function callNearestHospital(){try{const c=JSON.parse(localStorage.getItem('cache_hospital')||'[]');if(!c.length||!userLocation)return;const n=c.reduce((b,h)=>{const d=haversineKm(userLocation.lat,userLocation.lng,h.lat,h.lng);return(!b||d<b.d)?{...h,d}:b;},null);if(n?.phone)window.open(`tel:${n.phone}`,'_blank');}catch{}}
 window.sosSendSMS=triggerSOS;window.sosWhatsApp=triggerWhatsAppSOS;
