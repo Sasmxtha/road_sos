@@ -244,3 +244,82 @@ function dismissAccident(){clearInterval(accidentTimer);closeModal('accident-mod
 function listenToLiveResponders(){if(!db)return;db.ref('responders').on('value',snapshot=>{const data=snapshot.val()||{};const entries=Object.entries(data).filter(([,v])=>v.active);const el=$('responders-count');if(el)el.textContent=entries.length;const list=$('responders-list');if(!list)return;if(!entries.length){list.innerHTML='<div class="empty-state"><span>📡</span><p>No live responders</p></div>';return;}list.innerHTML=entries.map(([uid,v])=>{const cfg=CAT[v.type]||{icon:'🚑',label:v.type};const dist=userLocation?haversineKm(userLocation.lat,userLocation.lng,v.lat,v.lng):null;return`<div class="responder-card" onclick="window._map?.flyTo([${v.lat},${v.lng}],15)"><div class="resp-live-dot"></div><div class="svc-info"><div class="svc-name">${cfg.icon} ${v.name||'Unnamed'}</div><div class="svc-type">${cfg.label} · Live</div></div>${dist!==null?`<div class="svc-meta"><div class="svc-dist">${dist<1?(dist*1000).toFixed(0)+'m':dist.toFixed(1)+'km'}</div></div>`:''}</div>`;}).join('');entries.forEach(([uid,v])=>{const cfg=CAT[v.type]||{icon:'🚑'};if(responderMarkers[uid])responderMarkers[uid].setLatLng([v.lat,v.lng]);else if(map){const m=L.marker([v.lat,v.lng],{icon:makePinIcon(cfg.icon,'#3FB950',38),zIndexOffset:500}).addTo(map);m.bindPopup(`<div class="popup-title">🟢 ${cfg.icon} ${v.name||'Responder'}</div><div class="popup-type">LIVE</div>`);responderMarkers[uid]=m;}});});}
 function startResponderBroadcast(){if(!db){toast('Firebase RTDB not configured for live tracking','warning');return;}const name=$('resp-name')?.value.trim()||'Anonymous',type=$('resp-type')?.value||'ambulance';responderUid=`resp_${genId()}`;isResponder=true;db.ref(`responders/${responderUid}`).set({name,type,active:true,ts:Date.now(),lat:userLocation?.lat||0,lng:userLocation?.lng||0});db.ref(`responders/${responderUid}/active`).onDisconnect().set(false);$('btn-start-tracking')?.classList.add('hidden');$('btn-stop-tracking')?.classList.remove('hidden');toast(`📡 Broadcasting as ${name}`,'success');}
 function stopResponderBroadcast(){if(!db||!responderUid)return;db.ref(`responders/${responderUid}/active`).set(false);isResponder=false;responderUid=null;$('btn-start-tracking')?.classList.remove('hidden');$('btn-stop-tracking')?.classList.add('hidden');toast('Stopped broadcasting','info');}
+
+// ── Initialization (Appended) ─────────────────────────────────────
+async function bootstrapApp() {
+  if (bootstrapped) return;
+  bootstrapped = true;
+  let lat = 20.5937, lng = 78.9629;
+  if(navigator.geolocation) {
+    try {
+      const pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, {enableHighAccuracy: true, timeout: 5000}));
+      lat = pos.coords.latitude; lng = pos.coords.longitude;
+      const el = $('nav-address');
+      if(el) el.textContent = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    } catch(e) {}
+  }
+  userLocation = { lat, lng };
+  initMap(lat, lng);
+  const services = await fetchServices(lat, lng, 'all', 10000);
+  renderServices(services);
+  try { listenToLiveResponders(); } catch(e) {}
+  initAccidentDetection();
+}
+
+function bindMainEvents() {
+  document.querySelectorAll('.bnav-item').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+      document.querySelectorAll('.bnav-item').forEach(el => el.classList.remove('active'));
+      const tab = btn.dataset.tab;
+      const tabEl = $(`tab-${tab}`);
+      if(tabEl) tabEl.classList.add('active');
+      btn.classList.add('active');
+      if (tab === 'map') setTimeout(() => window._map?.invalidateSize?.(), 100);
+    });
+  });
+  $('btn-sos-main')?.addEventListener('click', window.sosSendSMS);
+  $('btn-whatsapp-sos')?.addEventListener('click', window.sosWhatsApp);
+  document.querySelectorAll('.service-tile').forEach(tile => {
+    tile.addEventListener('click', () => openServicesListModal(tile.dataset.type));
+  });
+  document.querySelectorAll('[data-close]').forEach(btn => {
+    btn.addEventListener('click', () => closeModal(btn.dataset.close));
+  });
+  $('btn-language')?.addEventListener('click', () => { renderLanguageList(); openModal('language-modal'); });
+  $('btn-contacts')?.addEventListener('click', () => { renderContactsList(); openModal('contacts-modal'); });
+  $('btn-add-contact')?.addEventListener('click', () => openModal('add-contact-modal'));
+  $('btn-save-contact')?.addEventListener('click', saveNewContact);
+  $('search-input')?.addEventListener('input', e => { searchQuery = e.target.value.toLowerCase().trim(); applyFilters(); });
+  $('category-chips')?.addEventListener('click', e => {
+    const chip = e.target.closest('.chip');
+    if (!chip) return;
+    document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    activeCategory = chip.dataset.cat;
+    applyFilters();
+  });
+  $('btn-chatbot-open')?.addEventListener('click', () => { const el = $('chatbot-panel'); if(el) el.classList.remove('hidden'); });
+  $('btn-chatbot-close')?.addEventListener('click', () => { const el = $('chatbot-panel'); if(el) el.classList.add('hidden'); });
+  $('btn-chatbot-send')?.addEventListener('click', sendChatMessage);
+  $('chatbot-input')?.addEventListener('keydown', e => { if (e.key === 'Enter') sendChatMessage(); });
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  if (typeof initSupabase === 'function') initSupabase();
+  if (typeof initFirebaseRTDB === 'function') initFirebaseRTDB();
+  if (typeof bindAuthForms === 'function') bindAuthForms();
+  if (typeof renderLanguageList === 'function') renderLanguageList();
+  setTimeout(() => {
+    const ls = $('loading-screen');
+    if(ls) { ls.classList.add('fade-out'); setTimeout(() => ls.remove(), 600); }
+  }, 500);
+  if (localStorage.getItem('isSignedUp') !== 'true') {
+    showScreen('login-screen');
+  } else {
+    showScreen('main-app');
+    updateUserUI();
+    bindMainEvents();
+    bootstrapApp();
+  }
+});
