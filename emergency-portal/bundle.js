@@ -144,35 +144,77 @@ function isTraumaCentre(name){const n=(name||'').toLowerCase();if(n==='unknown s
 
 function detectCat(tags){const a=tags.amenity||'',s=tags.shop||'',e=tags.emergency||'',h=tags.healthcare||'';if(a==='hospital'||a==='clinic')return'hospital';if(a==='ambulance_station'||e==='ambulance_station')return'ambulance';if(a==='pharmacy')return'pharmacy';if(a==='police')return'police';if(a==='fire_station')return'fire';if(s==='tyres')return'puncture';if(s==='car_repair')return'towing';if(h==='trauma_center')return'trauma';return null;}
 
+// Try multiple Overpass mirrors in order
+const OVERPASS_MIRRORS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
+  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+];
+
+async function overpassFetch(query) {
+  for (const mirror of OVERPASS_MIRRORS) {
+    try {
+      const res = await fetch(`${mirror}?data=${encodeURIComponent(query)}`, {signal: AbortSignal.timeout(15000)});
+      if (!res.ok) continue;
+      const data = await res.json();
+      if (data.elements) return data;
+    } catch(e) { console.warn('Overpass mirror failed:', mirror, e.message); }
+  }
+  return null;
+}
+
 async function fetchServices(lat,lng,type='all',radius=10000){
   let parts;
   if(type==='trauma'){
-    parts=[`node["amenity"="hospital"]["emergency"="yes"](around:${radius},${lat},${lng});`,`way["amenity"="hospital"]["emergency"="yes"](around:${radius},${lat},${lng});`,`node["amenity"="hospital"]["healthcare:speciality"~"emergency|trauma",i](around:${radius},${lat},${lng});`,`way["amenity"="hospital"]["healthcare:speciality"~"emergency|trauma",i](around:${radius},${lat},${lng});`].join('\n');
+    parts=[
+      `node["amenity"="hospital"]["emergency"="yes"](around:${radius},${lat},${lng});`,
+      `way["amenity"="hospital"]["emergency"="yes"](around:${radius},${lat},${lng});`,
+      `node["amenity"="hospital"]["healthcare:speciality"~"emergency|trauma",i](around:${radius},${lat},${lng});`,
+      `way["amenity"="hospital"]["healthcare:speciality"~"emergency|trauma",i](around:${radius},${lat},${lng});`
+    ].join('\n');
   } else {
-    const pairMap={hospital:[['amenity','hospital'],['amenity','clinic']],ambulance:[['emergency','ambulance_station'],['amenity','hospital']],pharmacy:[['amenity','pharmacy']],police:[['amenity','police']],fire:[['amenity','fire_station']],towing:[['shop','car_repair']],puncture:[['shop','tyres'],['shop','car_repair']]};
+    const pairMap={
+      hospital:[['amenity','hospital'],['amenity','clinic'],['healthcare','hospital'],['healthcare','clinic']],
+      ambulance:[['emergency','ambulance_station'],['amenity','hospital']],
+      pharmacy:[['amenity','pharmacy'],['healthcare','pharmacy']],
+      police:[['amenity','police']],
+      fire:[['amenity','fire_station']],
+      towing:[['shop','car_repair']],
+      puncture:[['shop','tyres'],['shop','car_repair']]
+    };
     const pairs=type==='all'?Object.values(pairMap).flat():(pairMap[type]||[['amenity','hospital']]);
     const unique=[...new Map(pairs.map(p=>[p.join('='),p])).values()];
-    parts=unique.flatMap(([k,v])=>[`node["${k}"="${v}"](around:${radius},${lat},${lng});`,`way["${k}"="${v}"](around:${radius},${lat},${lng});`]).join('\n');
+    parts=unique.flatMap(([k,v])=>[
+      `node["${k}"="${v}"](around:${radius},${lat},${lng});`,
+      `way["${k}"="${v}"](around:${radius},${lat},${lng});`
+    ]).join('\n');
   }
-  const query=`[out:json][timeout:30];(\n${parts}\n);out center;`;
+  const query=`[out:json][timeout:25];\n(\n${parts}\n);\nout center;`;
   try{
-    const res=await fetch(`https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`);
-    if(!res.ok)throw new Error('HTTP '+res.status);
-    const data=await res.json();
+    const data = await overpassFetch(query);
+    if (!data) throw new Error('All Overpass mirrors failed');
     const seen=new Set(),results=[];
     for(const el of data.elements||[]){
-      const elLat=el.lat??el.center?.lat,elLng=el.lon??el.center?.lon;if(!elLat||!elLng)continue;
-      const tags=el.tags||{},name=tags.name||tags['name:en']||'Unknown Service';
-      const key=`${name}_${Math.round(elLat*1000)}_${Math.round(elLng*1000)}`;if(seen.has(key))continue;seen.add(key);
+      const elLat=el.lat??el.center?.lat,elLng=el.lon??el.center?.lon;
+      if(!elLat||!elLng)continue;
+      const tags=el.tags||{};
+      const name=tags.name||tags['name:en']||tags['name:ta']||tags['name:ml']||'Unknown Service';
+      const key=`${Math.round(elLat*1000)}_${Math.round(elLng*1000)}`;
+      if(seen.has(key))continue;seen.add(key);
       let cat;
       if(type==='trauma'){if(!isTraumaCentre(name))continue;cat='trauma';}
       else{cat=detectCat(tags);if(!cat)continue;}
-      results.push({id:el.id.toString(),name,cat,lat:elLat,lng:elLng,phone:tags.phone||tags['contact:phone']||null,address:[tags['addr:street'],tags['addr:city']].filter(Boolean).join(', ')});
+      results.push({id:el.id.toString(),name,cat,lat:elLat,lng:elLng,phone:tags.phone||tags['contact:phone']||tags['contact:mobile']||null,address:[tags['addr:street'],tags['addr:city'],tags['addr:state']].filter(Boolean).join(', ')});
     }
     if(results.length)localStorage.setItem(`cache_${type}`,JSON.stringify(results));
     return results;
-  }catch(e){console.warn('Overpass:',e.message);try{return JSON.parse(localStorage.getItem(`cache_${type}`)||'[]');}catch{return[];}}
+  }catch(e){
+    console.warn('Overpass all failed:',e.message);
+    toast('⚠️ Map data unavailable: '+e.message,'warning',5000);
+    try{return JSON.parse(localStorage.getItem(`cache_${type}`)||'[]');}catch{return[];}
+  }
 }
+
 
 function renderServices(s){allServices=s.map(x=>({...x,distKm:userLocation?haversineKm(userLocation.lat,userLocation.lng,x.lat,x.lng):0})).sort((a,b)=>a.distKm-b.distKm);applyFilters();}
 function applyFilters(){let f=allServices;if(activeCategory!=='all')f=f.filter(s=>s.cat===activeCategory);if(searchQuery)f=f.filter(s=>s.name.toLowerCase().includes(searchQuery)||(CAT[s.cat]?.label||'').toLowerCase().includes(searchQuery));renderServiceList(f);renderMarkers(f);const el=$('services-count');if(el)el.textContent=f.length;}
@@ -185,7 +227,26 @@ function getRoute(svc){if(!map||!userLocation)return;if(routingControl){map.remo
 
 // ── SOS ───────────────────────────────────────────────────────────
 function buildMsg(lat,lng,addr){return`🚨 EMERGENCY! I need help!\nLocation: ${addr}\nGPS: https://maps.google.com/?q=${lat},${lng}`;}
-async function triggerSOS(){const contacts=await dbGetContacts();if(!contacts.length){toast(t('noContactsWarning'),'error');openModal('contacts-modal');renderContactsList();return;}const lat=userLocation?.lat||0,lng=userLocation?.lng||0,addr=$('nav-address')?.textContent||'Unknown';const msg=buildMsg(lat,lng,addr);try{const res=await fetch('/api/sendsms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({numbers:contacts.map(c=>c.phone),message:msg})});const d=await res.json();if(d.success){toast('✅ SMS SOS sent!','success');}else{const errMsg=d.error||JSON.stringify(d);toast(`SMS Error: ${errMsg}`,'error',6000);console.error('Fast2SMS error:',d);}}catch(e){console.error('Fast2SMS fetch error',e);toast(`SMS failed: ${e.message}`,'error',5000);}toast(t('sosSent').replace('{count}',contacts.length),'success');callNearestHospital();}
+async function triggerSOS(){
+  const contacts=await dbGetContacts();
+  if(!contacts.length){toast(t('noContactsWarning'),'error');openModal('contacts-modal');renderContactsList();return;}
+  const lat=userLocation?.lat||0,lng=userLocation?.lng||0,addr=$('nav-address')?.textContent||'Unknown';
+  const msg=buildMsg(lat,lng,addr);
+  let smsSent = false;
+  try{
+    const res=await fetch('/api/sendsms',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({numbers:contacts.map(c=>c.phone),message:msg})});
+    const d=await res.json();
+    if(d.success){ toast('✅ SMS SOS sent to '+contacts.length+' contact(s)!','success'); smsSent=true; }
+    else{ const errMsg=d.error||JSON.stringify(d); toast('⚠️ SMS failed: '+errMsg,'error',7000); console.error('Fast2SMS:',d); }
+  }catch(e){ toast('⚠️ SMS failed: '+e.message,'error',5000); }
+  // Always also open WhatsApp for the first contact as backup
+  if(!smsSent && contacts.length){
+    const waNum=contacts[0].phone.replace(/\D/g,'');
+    toast('📲 Opening WhatsApp as backup...','info',3000);
+    setTimeout(()=>window.open(`https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`,'_blank'),1500);
+  }
+  callNearestHospital();
+}
 async function triggerWhatsAppSOS(){const contacts=await dbGetContacts();if(!contacts.length){toast(t('noContactsWarning'),'error');return;}const lat=userLocation?.lat||0,lng=userLocation?.lng||0,addr=$('nav-address')?.textContent||'Unknown';window.open(`https://wa.me/${contacts[0].phone.replace(/\D/g,'')}?text=${encodeURIComponent(buildMsg(lat,lng,addr))}`,'_blank');toast('WhatsApp SOS opened!','success');}
 function callNearestHospital(){try{const c=JSON.parse(localStorage.getItem('cache_hospital')||'[]');if(!c.length||!userLocation)return;const n=c.reduce((b,h)=>{const d=haversineKm(userLocation.lat,userLocation.lng,h.lat,h.lng);return(!b||d<b.d)?{...h,d}:b;},null);if(n?.phone)window.open(`tel:${n.phone}`,'_blank');}catch{}}
 window.sosSendSMS=triggerSOS;window.sosWhatsApp=triggerWhatsAppSOS;

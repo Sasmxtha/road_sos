@@ -10,38 +10,48 @@ export default async function handler(req, res) {
   }
 
   const apiKey = 'vbrE9YtzA5LHVjIdODQ80csZ7Tf6iUJKxl1S2mGpWMwh3oNXBgR5BK6GxzhEfkMo4Ul29HSJ7ZmALcDI';
-  const url = 'https://www.fast2sms.com/dev/bulkV2';
 
-  // Ensure numbers are comma-separated string if passed as array
-  let nums = Array.isArray(numbers) ? numbers.join(',') : numbers;
-  
-  // Clean numbers to be exactly 10 digits as expected by Fast2SMS
-  nums = nums.split(',').map(n => n.replace(/\D/g, '').slice(-10)).join(',');
+  // Clean numbers to exactly 10 digits
+  let nums = Array.isArray(numbers) ? numbers : [numbers];
+  nums = nums.map(n => n.replace(/\D/g, '').slice(-10)).filter(n => n.length === 10);
 
-  try {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {
-        'authorization': apiKey,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        route: 'q',
-        message: message,
-        language: 'english',
-        flash: 0,
-        numbers: nums
-      })
-    });
-
-    const data = await response.json();
-
-    if (response.ok && data.return) {
-      return res.status(200).json({ success: true, data });
-    } else {
-      return res.status(400).json({ success: false, error: data.message || 'Fast2SMS API Error' });
-    }
-  } catch (error) {
-    return res.status(500).json({ success: false, error: error.message });
+  if (!nums.length) {
+    return res.status(400).json({ error: 'No valid 10-digit phone numbers provided' });
   }
+
+  // Try route 'q' first (Quick SMS - works without DLT for developer accounts)
+  const routes = [
+    { route: 'q', message, numbers: nums.join(',') },
+    { route: 'v3', sender_id: 'TXTIND', message, language: 'english', flash: 0, numbers: nums.join(',') }
+  ];
+
+  for (const body of routes) {
+    try {
+      const response = await fetch('https://www.fast2sms.com/dev/bulkV2', {
+        method: 'POST',
+        headers: {
+          'authorization': apiKey,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(body)
+      });
+
+      const data = await response.json();
+      console.log('Fast2SMS response (route', body.route, '):', JSON.stringify(data));
+
+      if (data.return === true) {
+        return res.status(200).json({ success: true, route: body.route, data });
+      }
+      // If this route failed, try the next one
+      console.warn('Route', body.route, 'failed:', data.message);
+    } catch (err) {
+      console.error('Fetch error for route', body.route, ':', err.message);
+    }
+  }
+
+  // All routes failed — return the last error
+  return res.status(400).json({
+    success: false,
+    error: 'Fast2SMS: Please recharge your account with ₹100+ at fast2sms.com to activate API sending.'
+  });
 }
