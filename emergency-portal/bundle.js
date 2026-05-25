@@ -154,11 +154,20 @@ const OVERPASS_MIRRORS = [
 async function overpassFetch(query) {
   for (const mirror of OVERPASS_MIRRORS) {
     try {
-      const res = await fetch(`${mirror}?data=${encodeURIComponent(query)}`, {signal: AbortSignal.timeout(15000)});
-      if (!res.ok) continue;
+      const res = await fetch(mirror, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: 'data=' + encodeURIComponent(query),
+        signal: AbortSignal.timeout(30000)
+      });
+      if (!res.ok) {
+        const txt = await res.text();
+        console.warn('Overpass mirror failed:', mirror, res.status, txt.substring(0, 100));
+        continue;
+      }
       const data = await res.json();
       if (data.elements) return data;
-    } catch(e) { console.warn('Overpass mirror failed:', mirror, e.message); }
+    } catch(e) { console.warn('Overpass mirror timeout/error:', mirror, e.message); }
   }
   return null;
 }
@@ -337,9 +346,9 @@ async function bootstrapApp() {
     toast('🔍 Finding services near you...', 'info', 2000);
     clearLocationCache(); // always fetch fresh for current location
     let services = await fetchServices(lat, lng, 'all', 15000);
-    if (!services.length) services = await fetchServices(lat, lng, 'all', 40000);
+    if (!services.length) services = await fetchServices(lat, lng, 'all', 25000);
     renderServices(services);
-    if (!services.length) toast('No services found within 40km', 'warning', 4000);
+    if (!services.length) toast('No services found within 25km', 'warning', 4000);
   }
 
   // Step 1: Show map immediately with IP location while GPS warms up
@@ -378,7 +387,7 @@ async function bootstrapApp() {
           toast('📍 Location updated — refreshing nearby services...', 'info', 2000);
           clearLocationCache();
           let svcs = await fetchServices(lat, lng, 'all', 15000);
-          if (!svcs.length) svcs = await fetchServices(lat, lng, 'all', 40000);
+          if (!svcs.length) svcs = await fetchServices(lat, lng, 'all', 25000);
           renderServices(svcs);
         } else {
           userLocation = { lat, lng };
