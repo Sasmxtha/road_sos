@@ -144,38 +144,44 @@ function isTraumaCentre(name){const n=(name||'').toLowerCase();if(n==='unknown s
 
 function detectCat(tags){const a=tags.amenity||'',s=tags.shop||'',e=tags.emergency||'',h=tags.healthcare||'';if(a==='hospital'||a==='clinic')return'hospital';if(a==='ambulance_station'||e==='ambulance_station')return'ambulance';if(a==='pharmacy')return'pharmacy';if(a==='police')return'police';if(a==='fire_station')return'fire';if(s==='tyres')return'puncture';if(s==='car_repair')return'towing';if(h==='trauma_center')return'trauma';return null;}
 
-// Try multiple Overpass mirrors in order
+// Try multiple Overpass mirrors in order (POST avoids URL-length 406/414 errors)
 const OVERPASS_MIRRORS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
-  'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
+  'https://overpass.osm.ch/api/interpreter'
 ];
 
 async function overpassFetch(query) {
   for (const mirror of OVERPASS_MIRRORS) {
     let abortCtrl;
     let timeoutId;
-    let fetchOpts = {};
-    
+    let signal;
+
     if (typeof AbortController !== 'undefined') {
       abortCtrl = new AbortController();
-      fetchOpts.signal = abortCtrl.signal;
+      signal = abortCtrl.signal;
       timeoutId = setTimeout(() => abortCtrl.abort(), 25000);
     }
-    
+
     try {
-      const res = await fetch(`${mirror}?data=${encodeURIComponent(query)}`, fetchOpts);
+      const fetchOpts = {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: `data=${encodeURIComponent(query)}`
+      };
+      if (signal) fetchOpts.signal = signal;
+      const res = await fetch(mirror, fetchOpts);
       if (timeoutId) clearTimeout(timeoutId);
-      
+
       if (!res.ok) {
         console.warn('Overpass mirror rejected:', mirror, res.status);
         continue;
       }
       const data = await res.json();
       if (data.elements) return data;
-    } catch(e) { 
+    } catch(e) {
       if (timeoutId) clearTimeout(timeoutId);
-      console.warn('Overpass mirror timeout/error:', mirror, e.message); 
+      console.warn('Overpass mirror timeout/error:', mirror, e.message);
     }
   }
   return null;
@@ -348,9 +354,9 @@ async function bootstrapApp() {
     else initMap(lat, lng);
 
     toast('🔍 Finding services near you...', 'info', 2000);
-    clearLocationCache(); // always fetch fresh for current location
+    clearLocationCache(); // wipe stale location data before fresh fetch
     let services = await fetchServices(lat, lng, 'all', 15000);
-    if (!services.length) services = await fetchServices(lat, lng, 'all', 25000);
+    if (!services.length) services = await fetchServices(lat, lng, 'all', 30000);
     renderServices(services);
     if (!services.length) toast('No services found within 25km', 'warning', 4000);
   }
@@ -391,7 +397,7 @@ async function bootstrapApp() {
           toast('📍 Location updated — refreshing nearby services...', 'info', 2000);
           clearLocationCache();
           let svcs = await fetchServices(lat, lng, 'all', 15000);
-          if (!svcs.length) svcs = await fetchServices(lat, lng, 'all', 25000);
+          if (!svcs.length) svcs = await fetchServices(lat, lng, 'all', 30000);
           renderServices(svcs);
         } else {
           userLocation = { lat, lng };

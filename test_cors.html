@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html>
+<body>
+  <h1>CORS POST Test</h1>
+  <script>
+    const query = `[out:json][timeout:5];\n(\nnode["amenity"="hospital"](around:1000,11,77);\n);\nout center;`;
+    fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: 'data=' + encodeURIComponent(query)
+    })
+    .then(res => res.text())
+    .then(t => document.body.innerHTML += '<p>Success</p>')
+    .catch(e => document.body.innerHTML += '<p>Error: ' + e.message + '</p>');
+  </script>
+</body>
+</html>
