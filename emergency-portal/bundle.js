@@ -184,28 +184,23 @@ async function overpassFetch(query) {
 async function fetchServices(lat,lng,type='all',radius=10000){
   let parts;
   if(type==='trauma'){
-    parts=[
-      `node["amenity"="hospital"]["emergency"="yes"](around:${radius},${lat},${lng});`,
-      `way["amenity"="hospital"]["emergency"="yes"](around:${radius},${lat},${lng});`,
-      `node["amenity"="hospital"]["healthcare:speciality"~"emergency|trauma",i](around:${radius},${lat},${lng});`,
-      `way["amenity"="hospital"]["healthcare:speciality"~"emergency|trauma",i](around:${radius},${lat},${lng});`
-    ].join('\n');
+    parts=`nwr["amenity"="hospital"]["emergency"="yes"](around:${radius},${lat},${lng});\nnwr["amenity"="hospital"]["healthcare:speciality"~"emergency|trauma",i](around:${radius},${lat},${lng});`;
   } else {
-    const pairMap={
-      hospital:[['amenity','hospital'],['amenity','clinic'],['healthcare','hospital'],['healthcare','clinic']],
-      ambulance:[['emergency','ambulance_station'],['amenity','hospital']],
-      pharmacy:[['amenity','pharmacy'],['healthcare','pharmacy']],
-      police:[['amenity','police']],
-      fire:[['amenity','fire_station']],
-      towing:[['shop','car_repair']],
-      puncture:[['shop','tyres'],['shop','car_repair']]
-    };
-    const pairs=type==='all'?Object.values(pairMap).flat():(pairMap[type]||[['amenity','hospital']]);
-    const unique=[...new Map(pairs.map(p=>[p.join('='),p])).values()];
-    parts=unique.flatMap(([k,v])=>[
-      `node["${k}"="${v}"](around:${radius},${lat},${lng});`,
-      `way["${k}"="${v}"](around:${radius},${lat},${lng});`
-    ]).join('\n');
+    // Compressed queries to keep URL length under 600 chars (prevents 414/406 errors on mirrors)
+    if (type === 'all') {
+      parts=`nwr["amenity"~"hospital|clinic|pharmacy|police|fire_station"](around:${radius},${lat},${lng});\nnwr["healthcare"~"hospital|clinic|pharmacy"](around:${radius},${lat},${lng});\nnwr["emergency"="ambulance_station"](around:${radius},${lat},${lng});\nnwr["shop"~"car_repair|tyres"](around:${radius},${lat},${lng});`;
+    } else {
+      const pairMap={
+        hospital: `nwr["amenity"~"hospital|clinic"](around:${radius},${lat},${lng});\nnwr["healthcare"~"hospital|clinic"](around:${radius},${lat},${lng});`,
+        ambulance: `nwr["emergency"="ambulance_station"](around:${radius},${lat},${lng});\nnwr["amenity"="hospital"](around:${radius},${lat},${lng});`,
+        pharmacy: `nwr["amenity"="pharmacy"](around:${radius},${lat},${lng});\nnwr["healthcare"="pharmacy"](around:${radius},${lat},${lng});`,
+        police: `nwr["amenity"="police"](around:${radius},${lat},${lng});`,
+        fire: `nwr["amenity"="fire_station"](around:${radius},${lat},${lng});`,
+        towing: `nwr["shop"="car_repair"](around:${radius},${lat},${lng});`,
+        puncture: `nwr["shop"~"car_repair|tyres"](around:${radius},${lat},${lng});`
+      };
+      parts = pairMap[type] || pairMap['hospital'];
+    }
   }
   const query=`[out:json][timeout:25];\n(\n${parts}\n);\nout center;`;
   try{
