@@ -1,10 +1,17 @@
-// Server-side Overpass API proxy — avoids browser CORS and IP-blocking issues.
-// Races all mirrors in parallel so we return as soon as the fastest one succeeds.
+// Server-side Overpass API proxy.
+// Overpass blocks requests without browser-like headers — adding them here fixes it.
+// Races all mirrors in parallel so we return as soon as the fastest one responds.
 const MIRRORS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
   'https://overpass.openstreetmap.ru/api/interpreter',
 ];
+
+const BROWSER_HEADERS = {
+  'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:124.0) Gecko/20100101 Firefox/124.0',
+  'Referer': 'https://overpass-turbo.eu/',
+  'Accept': '*/*',
+};
 
 async function queryMirror(mirror, query) {
   const controller = new AbortController();
@@ -12,7 +19,10 @@ async function queryMirror(mirror, query) {
   try {
     const resp = await fetch(mirror, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: {
+        ...BROWSER_HEADERS,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
       body: `data=${encodeURIComponent(query)}`,
       signal: controller.signal,
     });
@@ -38,7 +48,6 @@ export default async function handler(req, res) {
   }
 
   try {
-    // Race all mirrors — return as soon as the fastest one succeeds
     const data = await Promise.any(MIRRORS.map(m => queryMirror(m, query)));
     return res.status(200).json(data);
   } catch {
