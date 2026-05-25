@@ -153,21 +153,30 @@ const OVERPASS_MIRRORS = [
 
 async function overpassFetch(query) {
   for (const mirror of OVERPASS_MIRRORS) {
+    let abortCtrl;
+    let timeoutId;
+    let fetchOpts = {};
+    
+    if (typeof AbortController !== 'undefined') {
+      abortCtrl = new AbortController();
+      fetchOpts.signal = abortCtrl.signal;
+      timeoutId = setTimeout(() => abortCtrl.abort(), 25000);
+    }
+    
     try {
-      const res = await fetch(mirror, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: 'data=' + encodeURIComponent(query),
-        signal: AbortSignal.timeout(30000)
-      });
+      const res = await fetch(`${mirror}?data=${encodeURIComponent(query)}`, fetchOpts);
+      if (timeoutId) clearTimeout(timeoutId);
+      
       if (!res.ok) {
-        const txt = await res.text();
-        console.warn('Overpass mirror failed:', mirror, res.status, txt.substring(0, 100));
+        console.warn('Overpass mirror rejected:', mirror, res.status);
         continue;
       }
       const data = await res.json();
       if (data.elements) return data;
-    } catch(e) { console.warn('Overpass mirror timeout/error:', mirror, e.message); }
+    } catch(e) { 
+      if (timeoutId) clearTimeout(timeoutId);
+      console.warn('Overpass mirror timeout/error:', mirror, e.message); 
+    }
   }
   return null;
 }
