@@ -144,14 +144,34 @@ function isTraumaCentre(name){const n=(name||'').toLowerCase();if(n==='unknown s
 
 function detectCat(tags){const a=tags.amenity||'',s=tags.shop||'',e=tags.emergency||'',h=tags.healthcare||'';if(a==='hospital'||a==='clinic')return'hospital';if(a==='ambulance_station'||e==='ambulance_station')return'ambulance';if(a==='pharmacy')return'pharmacy';if(a==='police')return'police';if(a==='fire_station')return'fire';if(s==='tyres')return'puncture';if(s==='car_repair')return'towing';if(h==='trauma_center')return'trauma';return null;}
 
-// Try multiple Overpass mirrors in order (POST avoids URL-length 406/414 errors)
+// Direct Overpass mirrors (fallback only — used when server proxy is unavailable)
 const OVERPASS_MIRRORS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
-  'https://overpass.osm.ch/api/interpreter'
+  'https://overpass.openstreetmap.ru/api/interpreter'
 ];
 
 async function overpassFetch(query) {
+  // 1. Try server-side proxy first (avoids browser CORS + IP-block issues)
+  try {
+    const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const tid = ctrl ? setTimeout(() => ctrl.abort(), 15000) : null;
+    const res = await fetch('/api/overpass', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ query }),
+      ...(ctrl ? { signal: ctrl.signal } : {})
+    });
+    if (tid) clearTimeout(tid);
+    if (res.ok) {
+      const data = await res.json();
+      if (data && Array.isArray(data.elements)) return data;
+    }
+  } catch(e) {
+    console.warn('Server proxy failed, trying direct mirrors:', e.message);
+  }
+
+  // 2. Fall back to direct Overpass mirrors
   for (const mirror of OVERPASS_MIRRORS) {
     let abortCtrl;
     let timeoutId;
@@ -160,7 +180,7 @@ async function overpassFetch(query) {
     if (typeof AbortController !== 'undefined') {
       abortCtrl = new AbortController();
       signal = abortCtrl.signal;
-      timeoutId = setTimeout(() => abortCtrl.abort(), 25000);
+      timeoutId = setTimeout(() => abortCtrl.abort(), 10000);
     }
 
     try {
@@ -178,7 +198,7 @@ async function overpassFetch(query) {
         continue;
       }
       const data = await res.json();
-      if (data.elements) return data;
+      if (data && Array.isArray(data.elements)) return data;
     } catch(e) {
       if (timeoutId) clearTimeout(timeoutId);
       console.warn('Overpass mirror timeout/error:', mirror, e.message);
