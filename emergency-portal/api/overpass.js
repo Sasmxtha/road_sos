@@ -1,6 +1,7 @@
-// Server-side Overpass API proxy.
-// Overpass blocks requests without browser-like headers — adding them here fixes it.
-// Races all mirrors in parallel so we return as soon as the fastest one responds.
+// Edge runtime — 30s timeout (vs 10s for serverless), available on all Vercel plans.
+// Overpass queries can take 10–20s for large radii, so we need the extra headroom.
+export const config = { runtime: 'edge' };
+
 const MIRRORS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
@@ -13,16 +14,19 @@ const BROWSER_HEADERS = {
   'Accept': '*/*',
 };
 
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+  'Content-Type': 'application/json',
+};
+
 async function queryMirror(mirror, query) {
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
+  const timeout = setTimeout(() => controller.abort(), 25000);
   try {
     const resp = await fetch(mirror, {
       method: 'POST',
-      headers: {
-        ...BROWSER_HEADERS,
-        'Content-Type': 'application/x-www-form-urlencoded',
-      },
+      headers: { ...BROWSER_HEADERS, 'Content-Type': 'application/x-www-form-urlencoded' },
       body: `data=${encodeURIComponent(query)}`,
       signal: controller.signal,
     });
@@ -35,22 +39,30 @@ async function queryMirror(mirror, query) {
   }
 }
 
-export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
-  res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+export default async function handler(req) {
+  if (req.method === 'OPTIONS') {
+    return new Response(null, { status: 200, headers: CORS });
+  }
+  if (req.method !== 'POST') {
+    return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405, headers: CORS });
+  }
 
-  if (req.method === 'OPTIONS') return res.status(200).end();
-  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  let query;
+  try {
+    const body = await req.json();
+    query = body?.query;
+  } catch {
+    return new Response(JSON.stringify({ error: 'Invalid JSON body' }), { status: 400, headers: CORS });
+  }
 
-  const { query } = req.body || {};
   if (!query || typeof query !== 'string') {
-    return res.status(400).json({ error: 'Missing query' });
+    return new Response(JSON.stringify({ error: 'Missing query' }), { status: 400, headers: CORS });
   }
 
   try {
     const data = await Promise.any(MIRRORS.map(m => queryMirror(m, query)));
-    return res.status(200).json(data);
+    return new Response(JSON.stringify(data), { status: 200, headers: CORS });
   } catch {
-    return res.status(502).json({ error: 'All Overpass mirrors failed' });
+    return new Response(JSON.stringify({ error: 'All Overpass mirrors failed' }), { status: 502, headers: CORS });
   }
 }

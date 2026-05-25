@@ -210,25 +210,25 @@ async function overpassFetch(query) {
 async function fetchServices(lat,lng,type='all',radius=10000){
   let parts;
   if(type==='trauma'){
-    parts=`nwr["amenity"="hospital"]["emergency"="yes"](around:${radius},${lat},${lng});\nnwr["amenity"="hospital"]["healthcare:speciality"~"emergency|trauma",i](around:${radius},${lat},${lng});`;
+    parts=`node["amenity"="hospital"]["emergency"="yes"](around:${radius},${lat},${lng});\nnode["amenity"="hospital"]["healthcare:speciality"~"emergency|trauma",i](around:${radius},${lat},${lng});`;
   } else {
-    // Compressed queries to keep URL length under 600 chars (prevents 414/406 errors on mirrors)
+    // node-only queries are 2-3x faster than nwr; Indian POIs are almost always nodes
     if (type === 'all') {
-      parts=`nwr["amenity"~"hospital|clinic|pharmacy|police|fire_station"](around:${radius},${lat},${lng});\nnwr["healthcare"~"hospital|clinic|pharmacy"](around:${radius},${lat},${lng});\nnwr["emergency"="ambulance_station"](around:${radius},${lat},${lng});\nnwr["shop"~"car_repair|tyres"](around:${radius},${lat},${lng});`;
+      parts=`node["amenity"~"hospital|clinic|pharmacy|police|fire_station"](around:${radius},${lat},${lng});\nnode["emergency"="ambulance_station"](around:${radius},${lat},${lng});\nnode["shop"~"car_repair|tyres"](around:${radius},${lat},${lng});`;
     } else {
       const pairMap={
-        hospital: `nwr["amenity"~"hospital|clinic"](around:${radius},${lat},${lng});\nnwr["healthcare"~"hospital|clinic"](around:${radius},${lat},${lng});`,
-        ambulance: `nwr["emergency"="ambulance_station"](around:${radius},${lat},${lng});\nnwr["amenity"="hospital"](around:${radius},${lat},${lng});`,
-        pharmacy: `nwr["amenity"="pharmacy"](around:${radius},${lat},${lng});\nnwr["healthcare"="pharmacy"](around:${radius},${lat},${lng});`,
-        police: `nwr["amenity"="police"](around:${radius},${lat},${lng});`,
-        fire: `nwr["amenity"="fire_station"](around:${radius},${lat},${lng});`,
-        towing: `nwr["shop"="car_repair"](around:${radius},${lat},${lng});`,
-        puncture: `nwr["shop"~"car_repair|tyres"](around:${radius},${lat},${lng});`
+        hospital: `node["amenity"~"hospital|clinic"](around:${radius},${lat},${lng});`,
+        ambulance: `node["emergency"="ambulance_station"](around:${radius},${lat},${lng});\nnode["amenity"="hospital"](around:${radius},${lat},${lng});`,
+        pharmacy: `node["amenity"="pharmacy"](around:${radius},${lat},${lng});`,
+        police: `node["amenity"="police"](around:${radius},${lat},${lng});`,
+        fire: `node["amenity"="fire_station"](around:${radius},${lat},${lng});`,
+        towing: `node["shop"="car_repair"](around:${radius},${lat},${lng});`,
+        puncture: `node["shop"~"car_repair|tyres"](around:${radius},${lat},${lng});`
       };
       parts = pairMap[type] || pairMap['hospital'];
     }
   }
-  const query=`[out:json][timeout:25];\n(\n${parts}\n);\nout center;`;
+  const query=`[out:json][timeout:25];\n(\n${parts}\n);\nout;`;
   try{
     const data = await overpassFetch(query);
     if (!data) throw new Error('All Overpass mirrors failed');
@@ -375,10 +375,10 @@ async function bootstrapApp() {
 
     toast('🔍 Finding services near you...', 'info', 2000);
     clearLocationCache(); // wipe stale location data before fresh fetch
-    let services = await fetchServices(lat, lng, 'all', 15000);
-    if (!services.length) services = await fetchServices(lat, lng, 'all', 30000);
+    let services = await fetchServices(lat, lng, 'all', 10000);
+    if (!services.length) services = await fetchServices(lat, lng, 'all', 20000);
     renderServices(services);
-    if (!services.length) toast('No services found within 25km', 'warning', 4000);
+    if (!services.length) toast('No services found within 20km', 'warning', 4000);
   }
 
   // Step 1: Show map immediately with IP location while GPS warms up
@@ -416,8 +416,8 @@ async function bootstrapApp() {
           userLocation = { lat, lng };
           toast('📍 Location updated — refreshing nearby services...', 'info', 2000);
           clearLocationCache();
-          let svcs = await fetchServices(lat, lng, 'all', 15000);
-          if (!svcs.length) svcs = await fetchServices(lat, lng, 'all', 30000);
+          let svcs = await fetchServices(lat, lng, 'all', 10000);
+          if (!svcs.length) svcs = await fetchServices(lat, lng, 'all', 20000);
           renderServices(svcs);
         } else {
           userLocation = { lat, lng };
