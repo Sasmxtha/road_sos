@@ -319,45 +319,82 @@ async function getIPLocation() {
 async function bootstrapApp() {
   if (bootstrapped) return;
   bootstrapped = true;
-  let lat = 20.5937, lng = 78.9629;
-  let located = false;
 
-  // Try GPS first
-  if(navigator.geolocation) {
-    try {
-      const pos = await new Promise((res, rej) => navigator.geolocation.getCurrentPosition(res, rej, {enableHighAccuracy: true, timeout: 6000}));
-      lat = pos.coords.latitude; lng = pos.coords.longitude;
-      located = true;
-    } catch(e) { console.warn('GPS denied, trying IP location...'); }
+  // Clear any stale location-specific cache from previous sessions
+  function clearLocationCache() {
+    Object.keys(localStorage).forEach(k => {
+      if (k.startsWith('cache_')) localStorage.removeItem(k);
+    });
   }
 
-  // Fallback to IP-based location
-  if (!located) {
-    const ipLoc = await getIPLocation();
-    if (ipLoc) { lat = ipLoc.lat; lng = ipLoc.lng; located = true; toast(`📍 Location from IP: ${ipLoc.city||''}`, 'info', 3000); }
-  }
+  async function loadServicesAt(lat, lng, label) {
+    userLocation = { lat, lng };
+    const addrEl = $('nav-address');
+    if (addrEl) addrEl.textContent = label || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    if (map) { map.setView([lat, lng], 14); if (userMarker) userMarker.setLatLng([lat, lng]); }
+    else initMap(lat, lng);
 
-  userLocation = { lat, lng };
-  const addrEl = $('nav-address');
-  if(addrEl) addrEl.textContent = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-
-  initMap(lat, lng);
-
-  // Search wider radius (25km) since IP location is less precise
-  const radius = located ? 15000 : 25000;
-  toast('🔍 Finding nearby services...', 'info', 2000);
-  const services = await fetchServices(lat, lng, 'all', radius);
-  if (services.length === 0) {
-    // Try even wider if nothing found
-    const moreServices = await fetchServices(lat, lng, 'all', 50000);
-    renderServices(moreServices);
-    if (moreServices.length === 0) toast('No services mapped near you on OpenStreetMap', 'warning', 4000);
-  } else {
+    toast('🔍 Finding services near you...', 'info', 2000);
+    clearLocationCache(); // always fetch fresh for current location
+    let services = await fetchServices(lat, lng, 'all', 15000);
+    if (!services.length) services = await fetchServices(lat, lng, 'all', 40000);
     renderServices(services);
+    if (!services.length) toast('No services found within 40km', 'warning', 4000);
   }
+
+  // Step 1: Show map immediately with IP location while GPS warms up
+  let ipLat = 20.5937, ipLng = 78.9629;
+  try {
+    const r = await fetch('https://ipapi.co/json/');
+    const d = await r.json();
+    if (d.latitude && d.longitude) { ipLat = d.latitude; ipLng = d.longitude; }
+  } catch(e) {}
+  initMap(ipLat, ipLng); // init map quickly
+
+  // Step 2: Get real GPS location (wait up to 10s)
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude, lng = pos.coords.longitude;
+        await loadServicesAt(lat, lng, `${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+      },
+      async (err) => {
+        console.warn('GPS error:', err.message, '— using IP location');
+        await loadServicesAt(ipLat, ipLng, 'IP Location');
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+    );
+
+    // Step 3: Keep watching GPS — if user moves >2km, refresh services
+    navigator.geolocation.watchPosition(
+      async (pos) => {
+        const lat = pos.coords.latitude, lng = pos.coords.longitude;
+        const addrEl = $('nav-address');
+        if (addrEl) addrEl.textContent = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+        if (userMarker) userMarker.setLatLng([lat, lng]);
+        const prev = userLocation;
+        if (!prev || haversineKm(prev.lat, prev.lng, lat, lng) > 2) {
+          userLocation = { lat, lng };
+          toast('📍 Location updated — refreshing nearby services...', 'info', 2000);
+          clearLocationCache();
+          let svcs = await fetchServices(lat, lng, 'all', 15000);
+          if (!svcs.length) svcs = await fetchServices(lat, lng, 'all', 40000);
+          renderServices(svcs);
+        } else {
+          userLocation = { lat, lng };
+        }
+      },
+      (err) => console.warn('watchPosition error:', err.message),
+      { enableHighAccuracy: true, maximumAge: 10000, timeout: 15000 }
+    );
+  } else {
+    await loadServicesAt(ipLat, ipLng, 'IP Location');
+  }
+
   try { listenToLiveResponders(); } catch(e) {}
   initAccidentDetection();
 }
+
 
 function bindMainEvents() {
   document.querySelectorAll('.bnav-item').forEach(btn => {
