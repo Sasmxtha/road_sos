@@ -89,40 +89,40 @@
     <div class="nav-brand"><span>🚨</span><span class="brand-name">RoadSOS</span><span class="brand-badge">LIVE</span></div>
     <div class="nav-center"><span>📍</span><span id="nav-address" class="nav-address">Fetching location…</span></div>
     <div class="nav-actions">
-      <div id="connectivity-badge" class="conn-badge offline"><span class="conn-dot"></span><span class="conn-label">Offline</span></div>
+      <div id="connectivity-badge" class="conn-badge offline"><span class="conn-dot"></span><span class="conn-label" data-i18n="offline">Offline</span></div>
       <button id="btn-chatbot-open" class="nav-btn purple-btn" title="AI Assistant">🤖</button>
     </div>
   </header>
-  <div id="offline-banner" class="offline-banner hidden">📶 Offline Mode — Using Cached Services</div>
+  <div id="offline-banner" class="offline-banner hidden">📶 <span data-i18n="offlineBanner">Offline Mode — Using Cached Services</span></div>
   <nav id="bottom-nav">
-    <button class="bnav-item active" data-tab="home"><span class="bnav-icon">🏠</span><span>Home</span></button>
-    <button class="bnav-item" data-tab="map"><span class="bnav-icon">🗺</span><span>Map</span></button>
-    <button class="bnav-item" data-tab="settings"><span class="bnav-icon">⚙️</span><span>Settings</span></button>
+    <button class="bnav-item active" data-tab="home"><span class="bnav-icon">🏠</span><span data-i18n="home">Home</span></button>
+    <button class="bnav-item" data-tab="map"><span class="bnav-icon">🗺</span><span data-i18n="map">Map</span></button>
+    <button class="bnav-item" data-tab="settings"><span class="bnav-icon">⚙️</span><span data-i18n="settings">Settings</span></button>
   </nav>
 
   <!-- HOME TAB -->
   <div id="tab-home" class="tab-content active">
     <div class="home-scroll">
       <div class="sos-section">
-        <p class="sos-hint">Tap the button below to send instant alert to emergency contacts</p>
+        <p class="sos-hint" data-i18n="sosHint">Tap the button below to send instant alert to emergency contacts</p>
         <div class="sos-btn-wrap">
           <div class="sos-ring sos-ring-1"></div>
           <div class="sos-ring sos-ring-2"></div>
-          <button id="btn-sos-main" class="sos-btn-main"><span class="sos-btn-label">SOS</span><span class="sos-btn-sub">EMERGENCY</span></button>
+          <button id="btn-sos-main" class="sos-btn-main"><span class="sos-btn-label">SOS</span><span class="sos-btn-sub" data-i18n="emergency">EMERGENCY</span></button>
         </div>
-        <button id="btn-whatsapp-sos" class="btn-whatsapp-sos">💬 WhatsApp SOS</button>
+        <button id="btn-whatsapp-sos" class="btn-whatsapp-sos">💬 <span data-i18n="whatsappSos">WhatsApp SOS</span></button>
       </div>
       <div class="services-section">
-        <div class="section-header"><span class="section-bar blue"></span><span>Nearby Services</span></div>
+        <div class="section-header"><span class="section-bar blue"></span><span data-i18n="nearbyServices">Nearby Services</span></div>
         <div class="service-tiles">
-          <div class="service-tile" data-type="hospital"><div class="tile-icon" style="background:rgba(229,57,53,0.12)">🏥</div><span>Hospital</span></div>
-          <div class="service-tile" data-type="police"><div class="tile-icon" style="background:rgba(88,166,255,0.12)">🚔</div><span>Police</span></div>
-          <div class="service-tile" data-type="ambulance"><div class="tile-icon" style="background:rgba(240,136,62,0.12)">🚑</div><span>Ambulance</span></div>
-          <div class="service-tile" data-type="towing"><div class="tile-icon" style="background:rgba(57,210,192,0.12)">🚛</div><span>Towing</span></div>
-          <div class="service-tile" data-type="trauma"><div class="tile-icon" style="background:rgba(188,140,255,0.12)">🩺</div><span>Trauma</span></div>
-          <div class="service-tile" data-type="puncture"><div class="tile-icon" style="background:rgba(63,185,80,0.12)">🔧</div><span>Puncture</span></div>
+          <div class="service-tile" data-type="hospital"><div class="tile-icon" style="background:rgba(229,57,53,0.12)">🏥</div><span data-i18n="hospital">Hospital</span></div>
+          <div class="service-tile" data-type="police"><div class="tile-icon" style="background:rgba(88,166,255,0.12)">🚔</div><span data-i18n="police">Police</span></div>
+          <div class="service-tile" data-type="ambulance"><div class="tile-icon" style="background:rgba(240,136,62,0.12)">🚑</div><span data-i18n="ambulance">Ambulance</span></div>
+          <div class="service-tile" data-type="towing"><div class="tile-icon" style="background:rgba(57,210,192,0.12)">🚛</div><span data-i18n="towing">Towing</span></div>
+          <div class="service-tile" data-type="trauma"><div class="tile-icon" style="background:rgba(188,140,255,0.12)">🩺</div><span data-i18n="trauma">Trauma</span></div>
+          <div class="service-tile" data-type="puncture"><div class="tile-icon" style="background:rgba(63,185,80,0.12)">🔧</div><span data-i18n="puncture">Puncture</span></div>
         </div>
-        <p class="tile-hint">Tap a card to see nearby services</p>
+        <p class="tile-hint" data-i18n="tapCardHint">Tap a card to see nearby services</p>
       </div>
     </div>
   </div>
@@ -132,43 +132,43 @@
     <div id="map-toolbar">
       <div class="panel-search-wrap">
         <span class="search-icon-txt">🔍</span>
-        <input type="text" id="search-input" placeholder="Search services…" autocomplete="off" />
+        <input type="text" id="search-input" data-i18n-placeholder="searchPlaceholder" placeholder="Search services…" autocomplete="off" />
         <button id="search-clear" class="search-clear-btn">×</button>
       </div>
       <div class="category-chips" id="category-chips">
-        <button class="chip active" data-cat="all">All</button>
-        <button class="chip" data-cat="hospital">🏥 Hospital</button>
-        <button class="chip" data-cat="ambulance">🚑 Ambulance</button>
-        <button class="chip" data-cat="pharmacy">💊 Pharmacy</button>
-        <button class="chip" data-cat="towing">🚛 Towing</button>
-        <button class="chip" data-cat="puncture">🔧 Puncture</button>
-        <button class="chip" data-cat="trauma">🩺 Trauma</button>
-        <button class="chip" data-cat="police">🚔 Police</button>
-        <button class="chip" data-cat="fire">🚒 Fire</button>
+        <button class="chip active" data-cat="all" data-i18n="all">All</button>
+        <button class="chip" data-cat="hospital">🏥 <span data-i18n="hospital">Hospital</span></button>
+        <button class="chip" data-cat="ambulance">🚑 <span data-i18n="ambulance">Ambulance</span></button>
+        <button class="chip" data-cat="pharmacy">💊 <span data-i18n="pharmacy">Pharmacy</span></button>
+        <button class="chip" data-cat="towing">🚛 <span data-i18n="towing">Towing</span></button>
+        <button class="chip" data-cat="puncture">🔧 <span data-i18n="puncture">Puncture</span></button>
+        <button class="chip" data-cat="trauma">🩺 <span data-i18n="trauma">Trauma</span></button>
+        <button class="chip" data-cat="police">🚔 <span data-i18n="police">Police</span></button>
+        <button class="chip" data-cat="fire">🚒 <span data-i18n="fire">Fire</span></button>
       </div>
     </div>
     <div id="map-layout">
       <div id="map"></div>
       <div id="services-panel">
-        <div class="services-header"><span class="section-title">Nearby Services</span><span id="services-count" class="badge-count">—</span></div>
-        <div id="services-list" class="services-list"><div class="empty-state"><span>📍</span><p>Fetching…</p></div></div>
-        <div class="services-header" style="margin-top:12px"><span class="section-title">🔴 Live Responders</span><span id="responders-count" class="badge-count">0</span></div>
-        <div id="responders-list" class="services-list"><div class="empty-state"><span>📡</span><p>No live responders</p></div></div>
+        <div class="services-header"><span class="section-title" data-i18n="nearbyServices">Nearby Services</span><span id="services-count" class="badge-count">—</span></div>
+        <div id="services-list" class="services-list"><div class="empty-state"><span>📍</span><p data-i18n="fetching">Fetching…</p></div></div>
+        <div class="services-header" style="margin-top:12px"><span class="section-title">🔴 <span data-i18n="liveResponders">Live Responders</span></span><span id="responders-count" class="badge-count">0</span></div>
+        <div id="responders-list" class="services-list"><div class="empty-state"><span>📡</span><p data-i18n="noLiveResponders">No live responders</p></div></div>
         <div class="responder-mode-wrap">
-          <label class="toggle-label" for="responder-toggle"><span>I am a Responder</span>
+          <label class="toggle-label" for="responder-toggle"><span data-i18n="iAmResponder">I am a Responder</span>
             <div class="toggle-switch"><input type="checkbox" id="responder-toggle"/><span class="slider"></span></div>
           </label>
           <div id="responder-form" class="responder-form hidden">
-            <input type="text" id="resp-name" placeholder="Your name / vehicle" class="form-input" />
+            <input type="text" id="resp-name" data-i18n-placeholder="responderNamePlaceholder" placeholder="Your name / vehicle" class="form-input" />
             <select id="resp-type" class="form-input">
-              <option value="ambulance">🚑 Ambulance</option>
-              <option value="towing">🚛 Towing</option>
-              <option value="puncture">🔧 Puncture Shop</option>
-              <option value="police">🚔 Police</option>
-              <option value="fire">🚒 Fire Brigade</option>
+              <option value="ambulance" data-i18n="ambulance">🚑 Ambulance</option>
+              <option value="towing" data-i18n="towing">🚛 Towing</option>
+              <option value="puncture" data-i18n="punctureShop">🔧 Puncture Shop</option>
+              <option value="police" data-i18n="police">🚔 Police</option>
+              <option value="fire" data-i18n="fireBrigade">🚒 Fire Brigade</option>
             </select>
-            <button id="btn-start-tracking" class="btn-primary">Start Broadcasting</button>
-            <button id="btn-stop-tracking" class="btn-danger hidden">⏹ Stop</button>
+            <button id="btn-start-tracking" class="btn-primary" data-i18n="startBroadcast">Start Broadcasting</button>
+            <button id="btn-stop-tracking" class="btn-danger hidden" data-i18n="stopBroadcast">⏹ Stop</button>
           </div>
         </div>
       </div>
@@ -177,11 +177,11 @@
       <button id="eta-close" class="eta-close">×</button>
       <div class="eta-header"><span id="eta-icon">🚑</span><div><p id="eta-name" class="eta-name">Service</p><p id="eta-type" class="eta-type">Type</p></div></div>
       <div class="eta-stats">
-        <div class="eta-stat"><span class="eta-val" id="eta-distance">—</span><span class="eta-key">Distance</span></div>
+        <div class="eta-stat"><span class="eta-val" id="eta-distance">—</span><span class="eta-key" data-i18n="distance">Distance</span></div>
         <div class="eta-divider"></div>
-        <div class="eta-stat"><span class="eta-val" id="eta-time">—</span><span class="eta-key">ETA</span></div>
+        <div class="eta-stat"><span class="eta-val" id="eta-time">—</span><span class="eta-key" data-i18n="eta">ETA</span></div>
       </div>
-      <button id="btn-navigate" class="btn-primary" style="margin-top:10px;width:100%">🗺 Get Directions</button>
+      <button id="btn-navigate" class="btn-primary" style="margin-top:10px;width:100%" data-i18n="getDirections">🗺 Get Directions</button>
     </div>
     <button id="btn-my-location" class="fab-location">📍</button>
   </div>
@@ -189,16 +189,16 @@
   <!-- SETTINGS TAB -->
   <div id="tab-settings" class="tab-content">
     <div class="settings-scroll">
-      <div class="settings-section-label">GENERAL</div>
-      <div class="settings-tile" id="btn-language"><div class="settings-tile-icon" style="background:rgba(88,166,255,0.12)">🌐</div><div class="settings-tile-info"><div class="settings-tile-title">Language</div><div class="settings-tile-sub" id="current-language-label">English</div></div><span class="settings-chevron">›</span></div>
-      <div class="settings-section-label">EMERGENCY</div>
-      <div class="settings-tile" id="btn-contacts"><div class="settings-tile-icon" style="background:rgba(63,185,80,0.12)">📞</div><div class="settings-tile-info"><div class="settings-tile-title">Emergency Contacts</div><div class="settings-tile-sub">Manage SOS contacts</div></div><span class="settings-chevron">›</span></div>
-      <div class="settings-tile" id="btn-sync"><div class="settings-tile-icon" style="background:rgba(240,136,62,0.12)">🔄</div><div class="settings-tile-info"><div class="settings-tile-title">Sync Offline Data</div><div class="settings-tile-sub">Download services within 50km</div></div><span class="settings-chevron">›</span></div>
-      <div class="settings-section-label">ABOUT</div>
-      <div class="settings-tile"><div class="settings-tile-icon" style="background:rgba(188,140,255,0.12)">ℹ️</div><div class="settings-tile-info"><div class="settings-tile-title">Version</div><div class="settings-tile-sub">1.0.0</div></div></div>
-      <div class="settings-section-label">ACCOUNT</div>
+      <div class="settings-section-label" data-i18n="general">GENERAL</div>
+      <div class="settings-tile" id="btn-language"><div class="settings-tile-icon" style="background:rgba(88,166,255,0.12)">🌐</div><div class="settings-tile-info"><div class="settings-tile-title" data-i18n="language">Language</div><div class="settings-tile-sub" id="current-language-label">English</div></div><span class="settings-chevron">›</span></div>
+      <div class="settings-section-label" data-i18n="emergencySection">EMERGENCY</div>
+      <div class="settings-tile" id="btn-contacts"><div class="settings-tile-icon" style="background:rgba(63,185,80,0.12)">📞</div><div class="settings-tile-info"><div class="settings-tile-title" data-i18n="emergencyContacts">Emergency Contacts</div><div class="settings-tile-sub" data-i18n="manageContacts">Manage SOS contacts</div></div><span class="settings-chevron">›</span></div>
+      <div class="settings-tile" id="btn-sync"><div class="settings-tile-icon" style="background:rgba(240,136,62,0.12)">🔄</div><div class="settings-tile-info"><div class="settings-tile-title" data-i18n="syncOffline">Sync Offline Data</div><div class="settings-tile-sub" data-i18n="downloadServices">Download services within 50km</div></div><span class="settings-chevron">›</span></div>
+      <div class="settings-section-label" data-i18n="about">ABOUT</div>
+      <div class="settings-tile"><div class="settings-tile-icon" style="background:rgba(188,140,255,0.12)">ℹ️</div><div class="settings-tile-info"><div class="settings-tile-title" data-i18n="version">Version</div><div class="settings-tile-sub">1.0.0</div></div></div>
+      <div class="settings-section-label" data-i18n="account">ACCOUNT</div>
       <div class="settings-tile" id="user-info-tile"><div class="settings-tile-icon" style="background:rgba(88,166,255,0.12)">👤</div><div class="settings-tile-info"><div class="settings-tile-title" id="user-display-name">Guest</div><div class="settings-tile-sub" id="user-display-email">Not logged in</div></div></div>
-      <div class="settings-tile" id="btn-logout" style="cursor:pointer"><div class="settings-tile-icon" style="background:rgba(229,57,53,0.12)">🚪</div><div class="settings-tile-info"><div class="settings-tile-title" style="color:#E53935">Logout</div><div class="settings-tile-sub">Sign out of your account</div></div></div>
+      <div class="settings-tile" id="btn-logout" style="cursor:pointer"><div class="settings-tile-icon" style="background:rgba(229,57,53,0.12)">🚪</div><div class="settings-tile-info"><div class="settings-tile-title" style="color:#E53935" data-i18n="logout">Logout</div><div class="settings-tile-sub" data-i18n="logoutSub">Sign out of your account</div></div></div>
     </div>
   </div>
 </div>
@@ -208,37 +208,37 @@
   <div class="modal-card services-modal-card">
     <div class="modal-header"><span id="svc-modal-title">Nearby Services</span><button class="modal-close-btn" onclick="closeModal('services-list-modal')">×</button></div>
     <div id="svc-modal-count" class="svc-modal-count"></div>
-    <div id="svc-modal-list" class="svc-modal-list"><div class="empty-state"><span>⏳</span><p>Loading…</p></div></div>
+    <div id="svc-modal-list" class="svc-modal-list"><div class="empty-state"><span>⏳</span><p data-i18n="loading">Loading…</p></div></div>
   </div>
 </div>
 
 <div id="contacts-modal" class="modal-overlay hidden">
   <div class="modal-card contacts-modal-card">
-    <div class="modal-header"><span>Emergency Contacts</span><button class="modal-close-btn" onclick="closeModal('contacts-modal')">×</button></div>
-    <div class="contacts-info-box">ℹ️ These contacts receive SMS + WhatsApp with your GPS location when SOS is triggered.</div>
+    <div class="modal-header"><span data-i18n="emergencyContacts">Emergency Contacts</span><button class="modal-close-btn" onclick="closeModal('contacts-modal')">×</button></div>
+    <div class="contacts-info-box" data-i18n="contactsInfo">ℹ️ These contacts receive SMS + WhatsApp with your GPS location when SOS is triggered.</div>
     <div id="contacts-list" class="contacts-list"></div>
-    <button id="btn-add-contact" class="btn-primary" style="width:100%;margin-top:12px">+ Add Contact</button>
+    <button id="btn-add-contact" class="btn-primary" style="width:100%;margin-top:12px" data-i18n="addContact">+ Add Contact</button>
   </div>
 </div>
 
 <div id="add-contact-modal" class="modal-overlay hidden">
   <div class="modal-card add-contact-card">
-    <div class="modal-header"><span>Add Emergency Contact</span><button class="modal-close-btn" onclick="closeModal('add-contact-modal')">×</button></div>
-    <div class="form-group"><label>Name</label><input type="text" id="ac-name" placeholder="Contact name" /></div>
-    <div class="form-group"><label>Phone Number</label>
+    <div class="modal-header"><span data-i18n="addEmergencyContact">Add Emergency Contact</span><button class="modal-close-btn" onclick="closeModal('add-contact-modal')">×</button></div>
+    <div class="form-group"><label data-i18n="name">Name</label><input type="text" id="ac-name" data-i18n-placeholder="contactNamePlaceholder" placeholder="Contact name" /></div>
+    <div class="form-group"><label data-i18n="phoneNumber">Phone Number</label>
       <div class="input-prefix-wrap"><span class="input-prefix">+91</span><input type="tel" id="ac-phone" maxlength="10" placeholder="9876543210" /></div>
       <span class="field-error" id="ac-phone-err"></span>
     </div>
     <div style="display:flex;gap:10px;margin-top:16px">
-      <button class="btn-secondary" onclick="closeModal('add-contact-modal')" style="flex:1">Cancel</button>
-      <button id="btn-save-contact" class="btn-primary" style="flex:1">Save</button>
+      <button class="btn-secondary" onclick="closeModal('add-contact-modal')" style="flex:1" data-i18n="cancel">Cancel</button>
+      <button id="btn-save-contact" class="btn-primary" style="flex:1" data-i18n="save">Save</button>
     </div>
   </div>
 </div>
 
 <div id="language-modal" class="modal-overlay hidden">
   <div class="modal-card language-modal-card">
-    <div class="modal-header"><span>Select Language</span><button class="modal-close-btn" onclick="closeModal('language-modal')">×</button></div>
+    <div class="modal-header"><span data-i18n="selectLanguage">Select Language</span><button class="modal-close-btn" onclick="closeModal('language-modal')">×</button></div>
     <div class="language-list" id="language-list"></div>
   </div>
 </div>
@@ -246,47 +246,47 @@
 <div id="sos-modal" class="modal-overlay hidden">
   <div class="modal-card sos-modal-card">
     <div class="sos-pulse-icon">🚨</div>
-    <h2 class="modal-title">Emergency SOS</h2>
+    <h2 class="modal-title" data-i18n="sosTitle">Emergency SOS</h2>
     <p class="modal-sub" id="sos-location-text">Fetching coordinates…</p>
     <div class="sos-actions">
-      <a href="tel:112" class="btn-sos-action btn-red">📞 Call 112 (Emergency)</a>
-      <a href="tel:108" class="btn-sos-action btn-orange">🚑 Call 108 (Ambulance)</a>
-      <a href="tel:101" class="btn-sos-action btn-blue">🚒 Call 101 (Fire)</a>
-      <a href="tel:100" class="btn-sos-action btn-green">🚔 Call 100 (Police)</a>
-      <button onclick="sosSendSMS()" class="btn-sos-action btn-red">💬 Send SMS to Contacts</button>
-      <button onclick="sosWhatsApp()" class="btn-sos-action btn-green">💚 WhatsApp SOS</button>
-      <button onclick="sosShareLocation()" class="btn-sos-action btn-purple">📤 Share My Location</button>
+      <a href="tel:112" class="btn-sos-action btn-red" data-i18n="call112">📞 Call 112 (Emergency)</a>
+      <a href="tel:108" class="btn-sos-action btn-orange" data-i18n="call108">🚑 Call 108 (Ambulance)</a>
+      <a href="tel:101" class="btn-sos-action btn-blue" data-i18n="call101">🚒 Call 101 (Fire)</a>
+      <a href="tel:100" class="btn-sos-action btn-green" data-i18n="call100">🚔 Call 100 (Police)</a>
+      <button onclick="sosSendSMS()" class="btn-sos-action btn-red" data-i18n="sendSmsContacts">💬 Send SMS to Contacts</button>
+      <button onclick="sosWhatsApp()" class="btn-sos-action btn-green" data-i18n="whatsappSosBtn">💚 WhatsApp SOS</button>
+      <button onclick="sosShareLocation()" class="btn-sos-action btn-purple" data-i18n="shareLocation">📤 Share My Location</button>
     </div>
-    <button onclick="closeModal('sos-modal')" class="btn-close-modal">Close</button>
+    <button onclick="closeModal('sos-modal')" class="btn-close-modal" data-i18n="close">Close</button>
   </div>
 </div>
 
 <div id="accident-modal" class="modal-overlay hidden">
   <div class="modal-card accident-modal-card">
-    <div class="accident-modal-header"><span style="font-size:1.8rem">⚠️</span><h2 class="accident-title">Accident Detected!</h2></div>
-    <p class="accident-desc">Possible accident detected. Sending SOS automatically in:</p>
-    <div class="accident-countdown-wrap"><div class="accident-countdown" id="accident-countdown">30</div><div style="font-size:0.78rem;color:#6E7681">seconds</div></div>
+    <div class="accident-modal-header"><span style="font-size:1.8rem">⚠️</span><h2 class="accident-title" data-i18n="accidentDetected">Accident Detected!</h2></div>
+    <p class="accident-desc" data-i18n="accidentDesc">Possible accident detected. Sending SOS automatically in:</p>
+    <div class="accident-countdown-wrap"><div class="accident-countdown" id="accident-countdown">30</div><div style="font-size:0.78rem;color:#6E7681" data-i18n="seconds">seconds</div></div>
     <div class="accident-actions">
-      <button id="btn-im-ok" class="btn-ok">I'm OK</button>
-      <button id="btn-send-sos-now" class="btn-sos-now">Send SOS Now</button>
+      <button id="btn-im-ok" class="btn-ok" data-i18n="imOk">I'm OK</button>
+      <button id="btn-send-sos-now" class="btn-sos-now" data-i18n="sendSosNow">Send SOS Now</button>
     </div>
   </div>
 </div>
 
 <div id="chatbot-panel" class="chatbot-panel hidden">
   <div class="chatbot-header">
-    <div class="chatbot-title-wrap"><span>🤖</span><span>AI Assistant</span></div>
+    <div class="chatbot-title-wrap"><span>🤖</span><span data-i18n="aiAssistant">AI Assistant</span></div>
     <button id="btn-chatbot-close" class="modal-close-btn">×</button>
   </div>
   <div id="chatbot-messages" class="chatbot-messages">
-    <div class="chatbot-empty"><div style="font-size:2.5rem">✨</div><div class="chatbot-empty-title">RoadSOS AI</div><div class="chatbot-empty-sub">Ask about hospitals, first aid, or emergency tips!</div></div>
+    <div class="chatbot-empty"><div style="font-size:2.5rem">✨</div><div class="chatbot-empty-title">RoadSOS AI</div><div class="chatbot-empty-sub" data-i18n="aiWelcome">Ask about hospitals, first aid, or emergency tips!</div></div>
   </div>
   <div id="chatbot-typing" class="chatbot-typing hidden">
     <span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>
-    <span style="margin-left:8px;color:#6E7681;font-size:0.8rem">Thinking…</span>
+    <span style="margin-left:8px;color:#6E7681;font-size:0.8rem" data-i18n="thinking">Thinking…</span>
   </div>
   <div class="chatbot-input-wrap">
-    <input type="text" id="chatbot-input" placeholder="Type your message…" />
+    <input type="text" id="chatbot-input" data-i18n-placeholder="aiPlaceholder" placeholder="Type your message…" />
     <button id="btn-chatbot-send" class="chatbot-send-btn">➤</button>
   </div>
 </div>
