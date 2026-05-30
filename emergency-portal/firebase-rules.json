@@ -2,18 +2,17 @@
   "rules": {
     "responders": {
       "$uid": {
-        // Anyone can read live responder positions
+        // Anyone can read live responder positions (needed for the public map)
         ".read": true,
-        // Only the responder who owns this entry can write
-        // (for a demo/hackathon, allow all writes — tighten in production)
-        ".write": true,
+        // Only the authenticated user whose uid matches can write their own entry
+        ".write": "auth != null && auth.uid == $uid",
         ".validate": "newData.hasChildren(['name','type','lat','lng','active','ts'])",
         "lat":    { ".validate": "newData.isNumber() && newData.val() >= -90  && newData.val() <= 90"  },
         "lng":    { ".validate": "newData.isNumber() && newData.val() >= -180 && newData.val() <= 180" },
         "active": { ".validate": "newData.isBoolean()" },
-        "ts":     { ".validate": "newData.isNumber()" },
-        "name":   { ".validate": "newData.isString() && newData.val().length <= 80" },
-        "type":   { ".validate": "newData.isString()" }
+        "ts":     { ".validate": "newData.isNumber() && newData.val() <= now + 5000" },
+        "name":   { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 80" },
+        "type":   { ".validate": "newData.isString() && newData.val().length <= 40" }
       }
     },
     // Block all other paths by default

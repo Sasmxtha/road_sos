@@ -9,7 +9,8 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Numbers and message are required' });
   }
 
-  const apiKey = 'vbrE9YtzA5LHVjIdODQ80csZ7Tf6iUJKxl1S2mGpWMwh3oNXBgR5BK6GxzhEfkMo4Ul29HSJ7ZmALcDI';
+  // ⚠️  Set your Fast2SMS key as an environment variable — never hardcode it
+  const apiKey = process.env.FAST2SMS_API_KEY || 'your_fast2sms_api_key_here';
 
   // Clean numbers to exactly 10 digits
   let nums = Array.isArray(numbers) ? numbers : [numbers];

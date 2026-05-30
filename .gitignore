@@ -46,6 +46,10 @@ app.*.map.json
 
 .env
 
+# API key config files — never commit real keys
+emergency-portal/supabase-config.js
+emergency-portal/firebase-config.js
+
 # Node
 node_modules/
 emergency-portal/node_modules/

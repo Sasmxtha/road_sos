@@ -468,7 +468,14 @@ function appendChatMessage(role, content) {
   const msgs = document.getElementById('chatbot-messages');
   const div = document.createElement('div');
   div.className = `chat-msg ${role}`;
-  div.innerHTML = `<div class="chat-bubble">${content.replace(/\n/g,'<br>')}</div>`;
+  // Safe DOM construction — avoids XSS from untrusted AI response content
+  const bubble = document.createElement('div');
+  bubble.className = 'chat-bubble';
+  content.split('\n').forEach((line, i, arr) => {
+    bubble.appendChild(document.createTextNode(line));
+    if (i < arr.length - 1) bubble.appendChild(document.createElement('br'));
+  });
+  div.appendChild(bubble);
   msgs.appendChild(div);
   msgs.scrollTop = msgs.scrollHeight;
 }

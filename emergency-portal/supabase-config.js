@@ -6,7 +6,8 @@
 // ============================================================
 
 window.SUPABASE_URL  = 'https://YOUR_PROJECT.supabase.co';
-window.SUPABASE_ANON = 'jsiowoufxqgjgcxjxjpn';
+window.SUPABASE_ANON = 'your_supabase_anon_key_here';
 
-// Cerebras AI key
-window.CEREBRAS_API_KEY = 'csk-95thf6td82drnf94de4fkmw82e8jpfynme8tchd8m26n9rk4';
+// Cerebras AI key — get a free key at https://cloud.cerebras.ai
+// ⚠️  DO NOT commit a real key here — this file is served to the browser
+window.CEREBRAS_API_KEY = 'your_cerebras_api_key_here';

@@ -14,5 +14,6 @@ window._firebaseConfig = {
   appId:             "YOUR_APP_ID"
 };
 
-// Cerebras AI API key (get from https://cloud.cerebras.ai/)
-window.CEREBRAS_API_KEY = 'csk-95thf6td82drnf94de4fkmw82e8jpfynme8tchd8m26n9rk4';
+// Cerebras AI API key — get a free key at https://cloud.cerebras.ai
+// ⚠️  DO NOT commit a real key here — this file is served to the browser
+window.CEREBRAS_API_KEY = 'your_cerebras_api_key_here';
