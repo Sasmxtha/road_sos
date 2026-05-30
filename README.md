@@ -31,8 +31,9 @@ npm start
 | Services List | Distance-sorted list with Call and Navigate buttons |
 | Routing | OSRM turn-by-turn directions on map |
 | AI Chatbot | Cerebras LLaMA 3.1 8B for first aid and emergency guidance |
-| Emergency Contacts | Save up to 3 contacts — stored in localStorage (persists on device) |
-| Onboarding | One-time signup screen for profile + first emergency contact |
+| Emergency Contacts | Save up to 3 contacts — stored in Supabase PostgreSQL when logged in, falls back to localStorage for guests |
+| Login / Register | Supabase Auth (email + password) — contacts and profile sync across devices when signed in |
+| Guest Mode | Skip login and use the app immediately — data stored locally |
 | Live Responder Tracking | Firebase Realtime DB — responders broadcast live location on map |
 | Offline Mode | Caches services in localStorage, auto-syncs when back online |
 | 10 Languages | English, Hindi, Tamil, Telugu, Kannada, Malayalam, Bengali, Marathi, Gujarati, Punjabi |
@@ -58,7 +59,49 @@ npm start
 
 ## Setup
 
-### 1. Cerebras AI Chatbot — Free
+### 1. Supabase (Auth + Emergency Contacts DB) — Free
+
+1. Go to [supabase.com](https://supabase.com) → **New Project** (free, no credit card)
+2. Go to **SQL Editor** and run:
+
+```sql
+create table profiles (
+  id uuid references auth.users primary key,
+  name text,
+  contact text,
+  aadhaar text,
+  created_at timestamptz default now()
+);
+
+create table emergency_contacts (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references auth.users not null,
+  name text not null,
+  phone text not null,
+  created_at timestamptz default now()
+);
+
+alter table profiles enable row level security;
+alter table emergency_contacts enable row level security;
+
+create policy "Users manage own profile"
+  on profiles for all using (auth.uid() = id);
+
+create policy "Users manage own contacts"
+  on emergency_contacts for all using (auth.uid() = user_id);
+```
+
+3. Go to **Settings → API** → copy **Project URL** and **anon public key**
+4. Paste into `emergency-portal/supabase-config.js`:
+
+```js
+window.SUPABASE_URL  = 'https://xxxx.supabase.co';
+window.SUPABASE_ANON = 'your_anon_key_here';
+```
+
+5. In Supabase → **Authentication → Providers** → enable **Email** provider
+
+### 2. Cerebras AI Chatbot — Free
 
 1. Get a free API key at [cloud.cerebras.ai](https://cloud.cerebras.ai)
 2. Add to `emergency-portal/supabase-config.js`:
@@ -108,15 +151,16 @@ This means SOS alerts go out through the user's own phone — no API limits, no 
 ```
 emergency-portal/
 ├── index.html          # Full app shell — all screens and modals
-├── app.js              # Main app logic (SOS, contacts, chatbot, tabs, accident popup)
-├── map.js              # Leaflet map, markers, routing
-├── api.js              # Overpass API service fetcher
-├── accident.js         # Dual-sensor accident detection (DeviceMotion + GPS)
-├── cerebras.js         # Cerebras AI chatbot integration
-├── storage.js          # localStorage helpers (profile, contacts)
-├── i18n.js             # 10-language translation strings
+├── bundle.js           # Main bundled app (Supabase auth, map, SOS, contacts, chatbot)
+├── app.js              # ES module source — app logic
+├── map.js              # ES module source — Leaflet map, markers, routing
+├── api.js              # ES module source — Overpass API service fetcher
+├── accident.js         # ES module source — dual-sensor accident detection
+├── cerebras.js         # ES module source — Cerebras AI chatbot
+├── storage.js          # ES module source — localStorage helpers
+├── i18n.js             # ES module source — 10-language translations
 ├── style.css           # Complete dark theme UI
-├── supabase-config.js  # Cerebras key (⚠️ gitignored — do not commit real keys)
+├── supabase-config.js  # Supabase URL + anon key + Cerebras key (⚠️ gitignored)
 ├── firebase-config.js  # Firebase config + Cerebras key (⚠️ gitignored)
 ├── firebase-rules.json # Firebase Realtime DB security rules
 └── package.json        # npm serve script
