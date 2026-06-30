@@ -5,24 +5,19 @@
 // NOTE: firebase, L (Leaflet) are loaded via <script> tags in index.html
 // All other modules are imported as ES modules below
 
-import { initI18n, t } from './i18n.js';
+import { initI18n, t, LANGUAGES } from './i18n.js';
 import { initStorage, saveProfile, getContacts, saveContact, deleteContact } from './storage.js';
-import { initMap, renderServiceMarkers, flyTo, getRoute, clearRoute } from './map.js';
+import { initMap, renderServiceMarkers, flyTo, getRoute, clearRoute, updateUserMarker, drawOfflineRoute } from './map.js';
 import { fetchNearbyServices } from './api.js';
 import { initAccidentDetection } from './accident.js';
 import { chatWithCerebras } from './cerebras.js';
+import { initAuthUI, switchAuthTab as authSwitchTab, initProviderDocUpload } from './auth-ui.js';
+import { initMedicalDocs, openMedicalDocsModal } from './medical-docs.js';
+import { getCurrentUser, logout } from './auth.js';
 
 // ── Firebase Init ────────────────────────────────────────────────
-// firebaseConfig is set as a global by firebase-config.js (loaded as a script tag)
-let db = null;
-try {
-  if (typeof firebase !== 'undefined' && window._firebaseConfig) {
-    firebase.initializeApp(window._firebaseConfig);
-    db = firebase.database();
-  }
-} catch(e) {
-  console.warn('Firebase init failed:', e.message);
-}
+// Import from the modular firebase-config.js which initializes Firebase
+import { isFirebaseAvailable, db, ref, set, update, onValue, onDisconnect } from './firebase-config.js';
 
 // ── App State ────────────────────────────────────────────────────
 let userLocation = null;
@@ -30,6 +25,7 @@ let allServices = [];
 let activeCategory = 'all';
 let searchQuery = '';
 let selectedServiceId = null;
+let currentRouteCoords = null;
 let routingActive = false;
 let isResponder = false;
 let responderUid = null;
@@ -106,29 +102,88 @@ async function checkConnectivity() {
 
 async function syncOfflineData() {
   if (!userLocation) return;
-  const types = ['hospital','police','ambulance','towing','trauma','puncture'];
+  // Delay initial sync by 10 seconds to allow the main map query to succeed first
+  await new Promise(r => setTimeout(r, 10000));
+  const types = ['hospital','police','ambulance','pharmacy','towing','trauma','puncture'];
   for (const type of types) {
-    const results = await fetchNearbyServices(userLocation.lat, userLocation.lng, type, 50000);
-    if (results.length) localStorage.setItem(`cache_${type}`, JSON.stringify(results));
-    await new Promise(r => setTimeout(r, 1500));
+    try {
+      const results = await fetchNearbyServices(userLocation.lat, userLocation.lng, type, 20000);
+      if (results.length) localStorage.setItem(`cache_${type}`, JSON.stringify(results));
+    } catch(e) {}
+    // Wait longer between requests to avoid Overpass rate limit
+    await new Promise(r => setTimeout(r, 2500));
   }
 }
 
 // ── Location ─────────────────────────────────────────────────────
-function startLocationTracking() {
+function startLocationTracking(maxRetries = 3, desiredAccuracy = 200) {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) { reject(new Error('Geolocation not supported')); return; }
-    navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: true, timeout: 12000, maximumAge: 0 });
+    let attempts = 0;
+    let bestFix = null;
+
+    function tryFix() {
+      attempts++;
+      navigator.geolocation.getCurrentPosition(pos => {
+        const acc = pos.coords.accuracy;
+        // Keep the best (most accurate) fix we've seen
+        if (!bestFix || acc < bestFix.coords.accuracy) bestFix = pos;
+
+        if (acc <= desiredAccuracy || attempts >= maxRetries) {
+          console.log(`[Location] Using GPS fix after ${attempts} attempt(s), accuracy: ${bestFix.coords.accuracy.toFixed(0)}m`);
+          resolve(bestFix);
+        } else {
+          console.warn(`[Location] Fix attempt ${attempts} accuracy ${acc.toFixed(0)}m > ${desiredAccuracy}m, retrying...`);
+          setTimeout(tryFix, 1000);
+        }
+      }, err => {
+        if (bestFix) {
+          console.warn(`[Location] Attempt ${attempts} failed but have previous fix, using it`);
+          resolve(bestFix);
+        } else if (attempts < maxRetries) {
+          console.warn(`[Location] Attempt ${attempts} failed, retrying...`);
+          setTimeout(tryFix, 1000);
+        } else {
+          reject(err);
+        }
+      }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+    }
+    tryFix();
   });
 }
 
 function watchUserLocation(onUpdate) {
   navigator.geolocation.watchPosition(pos => {
-    const { latitude: lat, longitude: lng } = pos.coords;
+    const { latitude: lat, longitude: lng, accuracy } = pos.coords;
+    // Only accept fixes with reasonable accuracy (<100m) to prevent
+    // wild jumps from cell-tower or Wi-Fi fallback positions
+    if (accuracy > 100) {
+      console.warn(`[Location] Ignoring low-accuracy GPS fix: ${accuracy.toFixed(0)}m`);
+      return;
+    }
     userLocation = { lat, lng };
-    onUpdate(lat, lng, pos.coords.accuracy);
+    onUpdate(lat, lng, accuracy);
     if (isResponder && responderUid) pushResponderLocation(lat, lng);
   }, () => {}, { enableHighAccuracy: true, maximumAge: 5000, timeout: 10000 });
+}
+
+// Request a fresh GPS fix and update userLocation + marker
+function refreshUserLocation() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) { reject(new Error('Geolocation not supported')); return; }
+    navigator.geolocation.getCurrentPosition(pos => {
+      const { latitude: lat, longitude: lng } = pos.coords;
+      userLocation = { lat, lng };
+      updateUserMarker(lat, lng);
+      throttledReverseGeocode(lat, lng).then(addr => {
+        if (addr) document.getElementById('nav-address').textContent = addr;
+      });
+      resolve({ lat, lng });
+    }, err => {
+      console.warn('[Location] Refresh failed:', err.message);
+      reject(err);
+    }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 });
+  });
 }
 
 async function reverseGeocode(lat, lng) {
@@ -270,11 +325,51 @@ function selectService(id) {
   document.querySelectorAll('.service-card').forEach(el => el.classList.remove('active'));
   document.getElementById(`svc-card-${id}`)?.classList.add('active');
   flyTo(svc.lat, svc.lng, 15);
-  document.getElementById('btn-navigate').onclick = () => getRoute(userLocation, svc, (dist, mins) => {
-    document.getElementById('eta-distance').textContent = `${dist} km`;
-    document.getElementById('eta-time').textContent = mins < 60 ? `${mins} min` : `${Math.floor(mins/60)}h ${mins%60}m`;
-    toast(`Route: ${dist} km, ~${mins} min`, 'success');
-  });
+  
+  // Hide save button initially on selecting a new service
+  document.getElementById('btn-save-route')?.classList.add('hidden');
+
+  document.getElementById('btn-navigate').onclick = () => {
+    const savedRouteData = localStorage.getItem(`saved_route_${svc.id}`);
+    if (!navigator.onLine && savedRouteData) {
+      try {
+        const savedRoute = JSON.parse(savedRouteData);
+        drawOfflineRoute(savedRoute.coords);
+        document.getElementById('eta-distance').textContent = `${savedRoute.dist} km (saved)`;
+        document.getElementById('eta-time').textContent = savedRoute.mins < 60 ? `${savedRoute.mins} min` : `${Math.floor(savedRoute.mins/60)}h ${savedRoute.mins%60}m`;
+        toast(`Showing offline route: ${savedRoute.dist} km`, 'info');
+        document.getElementById('btn-save-route')?.classList.add('hidden');
+      } catch (err) {
+        console.error('Failed to load offline route:', err);
+        toast('Offline route load failed.', 'error');
+      }
+    } else {
+      getRoute(userLocation, svc, (dist, mins, coords) => {
+        document.getElementById('eta-distance').textContent = `${dist} km`;
+        document.getElementById('eta-time').textContent = mins < 60 ? `${mins} min` : `${Math.floor(mins/60)}h ${mins%60}m`;
+        toast(`Route: ${dist} km, ~${mins} min`, 'success');
+        
+        currentRouteCoords = coords;
+        if (navigator.onLine) {
+          const saveBtn = document.getElementById('btn-save-route');
+          if (saveBtn) {
+            saveBtn.classList.remove('hidden');
+            saveBtn.onclick = () => {
+              localStorage.setItem(`saved_route_${svc.id}`, JSON.stringify({
+                dist,
+                mins,
+                coords,
+                svc
+              }));
+              toast('Route saved for offline navigation!', 'success');
+              saveBtn.classList.add('hidden');
+              updateSavedRoutesCount();
+            };
+          }
+        }
+      });
+    }
+  };
 }
 
 // ── Services List Modal (Home tab tiles) ─────────────────────────
@@ -292,7 +387,7 @@ async function openServicesListModal(type) {
   let services = cached ? JSON.parse(cached) : [];
 
   if (!services.length) {
-    services = await fetchNearbyServices(userLocation.lat, userLocation.lng, type, 50000);
+    services = await fetchNearbyServices(userLocation.lat, userLocation.lng, type, 20000);
     if (services.length) localStorage.setItem(`cache_${type}`, JSON.stringify(services));
   }
 
@@ -327,8 +422,9 @@ async function openServicesListModal(type) {
 
 // ── Firebase Live Responders ─────────────────────────────────────
 function listenToLiveResponders() {
-  if (!db) return;
-  db.ref('responders').on('value', snapshot => {
+  if (!isFirebaseAvailable || !db) return;
+  const respondersRef = ref(db, 'responders');
+  onValue(respondersRef, snapshot => {
     const data = snapshot.val() || {};
     const entries = Object.entries(data).filter(([,v]) => v.active);
     document.getElementById('responders-count').textContent = entries.length;
@@ -361,26 +457,30 @@ function listenToLiveResponders() {
 window._flyToResponder = function(lat, lng) { flyTo(lat, lng, 15); };
 
 function pushResponderLocation(lat, lng) {
-  if (!db || !responderUid) return;
-  db.ref(`responders/${responderUid}`).update({ lat, lng, ts: Date.now() });
+  if (!isFirebaseAvailable || !db || !responderUid) return;
+  const respRef = ref(db, `responders/${responderUid}`);
+  update(respRef, { lat, lng, ts: Date.now() });
 }
 
 function startResponderBroadcast() {
-  if (!db) { toast('Firebase not configured for live tracking', 'warning'); return; }
+  if (!isFirebaseAvailable || !db) { toast('Firebase not configured for live tracking', 'warning'); return; }
   const name = document.getElementById('resp-name').value.trim() || 'Anonymous';
   const type = document.getElementById('resp-type').value;
   responderUid = `resp_${generateId()}`;
   isResponder = true;
-  db.ref(`responders/${responderUid}`).set({ name, type, active: true, ts: Date.now(), lat: userLocation?.lat||0, lng: userLocation?.lng||0 });
-  db.ref(`responders/${responderUid}/active`).onDisconnect().set(false);
+  const respRef = ref(db, `responders/${responderUid}`);
+  set(respRef, { name, type, active: true, ts: Date.now(), lat: userLocation?.lat||0, lng: userLocation?.lng||0 });
+  const activeRef = ref(db, `responders/${responderUid}/active`);
+  onDisconnect(activeRef).set(false);
   document.getElementById('btn-start-tracking').classList.add('hidden');
   document.getElementById('btn-stop-tracking').classList.remove('hidden');
   toast(`📡 Broadcasting as ${name}`, 'success');
 }
 
 function stopResponderBroadcast() {
-  if (!responderUid) return;
-  db.ref(`responders/${responderUid}/active`).set(false);
+  if (!responderUid || !db) return;
+  const activeRef = ref(db, `responders/${responderUid}/active`);
+  set(activeRef, false);
   isResponder = false;
   document.getElementById('btn-start-tracking').classList.remove('hidden');
   document.getElementById('btn-stop-tracking').classList.add('hidden');
@@ -428,18 +528,6 @@ function saveNewContact() {
 }
 
 // ── Language UI ──────────────────────────────────────────────────
-const LANGUAGES = {
-  en: { name: 'English',    native: 'English',   flag: '🇬🇧' },
-  hi: { name: 'Hindi',      native: 'हिंदी',      flag: '🇮🇳' },
-  ta: { name: 'Tamil',      native: 'தமிழ்',      flag: '🇮🇳' },
-  te: { name: 'Telugu',     native: 'తెలుగు',     flag: '🇮🇳' },
-  kn: { name: 'Kannada',    native: 'ಕನ್ನಡ',      flag: '🇮🇳' },
-  ml: { name: 'Malayalam',  native: 'മലയാളം',     flag: '🇮🇳' },
-  bn: { name: 'Bengali',    native: 'বাংলা',      flag: '🇮🇳' },
-  mr: { name: 'Marathi',    native: 'मराठी',      flag: '🇮🇳' },
-  gu: { name: 'Gujarati',   native: 'ગુજરાતી',    flag: '🇮🇳' },
-  pa: { name: 'Punjabi',    native: 'ਪੰਜਾਬੀ',     flag: '🇮🇳' },
-};
 
 function renderLanguageList() {
   const current = localStorage.getItem('language') || 'en';
@@ -484,15 +572,28 @@ async function sendChatMessage() {
   const input = document.getElementById('chatbot-input');
   const text = input.value.trim();
   if (!text) return;
-  input.value = '';
+  
+  input.value = ''; // clear input
   appendChatMessage('user', text);
   chatHistory.push({ role: 'user', content: text });
   document.getElementById('chatbot-typing').classList.remove('hidden');
-  const reply = await chatWithCerebras(text, chatHistory.slice(0,-1));
+  const reply = await chatWithCerebras(text, chatHistory.slice(0,-1), userLocation);
   document.getElementById('chatbot-typing').classList.add('hidden');
   appendChatMessage('assistant', reply);
   chatHistory.push({ role: 'assistant', content: reply });
 }
+
+window.openAIFirstAid = function(topic) {
+  const panel = document.getElementById('chatbot-panel');
+  if (panel) panel.classList.remove('hidden');
+  
+  const input = document.getElementById('chatbot-input');
+  if (input) {
+    // We send a localized prompt, but Cerebras handles it in the user's language anyway.
+    input.value = `First aid instructions for: ${topic}`;
+    sendChatMessage();
+  }
+};
 
 // ── Accident Detection Popup ─────────────────────────────────────
 let accidentCountdownTimer = null;
@@ -521,12 +622,18 @@ function dismissAccidentModal() {
 // ── Modal helpers ────────────────────────────────────────────────
 function openModal(id) { document.getElementById(id)?.classList.remove('hidden'); }
 function closeModal(id) { document.getElementById(id)?.classList.add('hidden'); }
+window.closeModal = closeModal;
 
 function applyTranslations() {
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const key = el.getAttribute('data-i18n');
     const val = t(key);
     if (val) el.textContent = val;
+  });
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(el => {
+    const key = el.getAttribute('data-i18n-placeholder');
+    const val = t(key);
+    if (val) el.placeholder = val;
   });
 }
 
@@ -537,8 +644,8 @@ function switchTab(tab) {
   document.getElementById(`tab-${tab}`)?.classList.add('active');
   document.querySelector(`.bnav-item[data-tab="${tab}"]`)?.classList.add('active');
   if (tab === 'map') {
-    // Trigger map resize after becoming visible
-    setTimeout(() => window._mapInvalidate?.(), 100);
+    // Trigger map resize after CSS transitions finish (~300ms)
+    setTimeout(() => window._mapInvalidate?.(), 350);
   }
 }
 
@@ -590,6 +697,8 @@ function bindEvents() {
   // Settings
   on('btn-language', 'click', () => { renderLanguageList(); openModal('language-modal'); });
   on('btn-contacts', 'click', () => { renderContactsList(); openModal('contacts-modal'); });
+  on('btn-medical-profile', 'click', () => openModal('medical-profile-modal'));
+  on('btn-medical-docs', 'click', () => openMedicalDocsModal());
   on('btn-add-contact', 'click', () => openModal('add-contact-modal'));
   on('btn-save-contact', 'click', saveNewContact);
   on('btn-sync', 'click', async () => {
@@ -597,11 +706,29 @@ function bindEvents() {
     await syncOfflineData();
     toast('Sync complete!', 'success');
   });
+  on('btn-saved-routes', 'click', () => { renderSavedRoutesList(); openModal('saved-routes-modal'); });
+  on('home-saved-routes-btn', 'click', () => { renderSavedRoutesList(); openModal('saved-routes-modal'); });
+  on('btn-logout', 'click', () => {
+    logout();
+    window.location.reload();
+  });
 
   // Map controls
-  on('btn-my-location', 'click', () => { if (userLocation) flyTo(userLocation.lat, userLocation.lng, 15); });
+  on('btn-my-location', 'click', async () => {
+    // Request a fresh GPS fix before centering, so the user always sees their real current position
+    try {
+      const loc = await refreshUserLocation();
+      flyTo(loc.lat, loc.lng, 15);
+      toast('📍 Location updated', 'success');
+    } catch {
+      // Fall back to cached location if GPS refresh fails
+      if (userLocation) flyTo(userLocation.lat, userLocation.lng, 15);
+      toast('Using last known location', 'warning');
+    }
+  });
   on('eta-close', 'click', () => {
     document.getElementById('eta-card').classList.add('hidden');
+    document.getElementById('btn-save-route')?.classList.add('hidden');
     selectedServiceId = null;
     clearRoute();
     document.querySelectorAll('.service-card').forEach(c => c.classList.remove('active'));
@@ -654,6 +781,8 @@ function bindEvents() {
     showMainApp();
     try { await bootstrapApp(); } catch(err) { console.error('Bootstrap error:', err); }
   });
+
+  on('ac-phone', 'input', e => {
     const err = validatePhone(e.target.value);
     const errEl = document.getElementById('ac-phone-err');
     if (errEl) errEl.textContent = e.target.value ? (err || '') : '';
@@ -664,7 +793,20 @@ function bindEvents() {
 function showSignup() {
   document.getElementById('signup-screen').classList.remove('hidden');
   document.getElementById('main-app').classList.add('hidden');
+  document.getElementById('login-screen').classList.add('hidden');
 }
+
+window.switchAuthTab = function(tab) {
+  authSwitchTab(tab);
+};
+
+window.continueAsGuest = function() {
+  document.getElementById('login-screen').classList.add('hidden');
+  document.getElementById('otp-email-screen').classList.add('hidden');
+  document.getElementById('otp-phone-screen').classList.add('hidden');
+  document.getElementById('pending-review-screen').classList.add('hidden');
+  showSignup();
+};
 
 function showMainApp() {
   document.getElementById('signup-screen').classList.add('hidden');
@@ -743,48 +885,221 @@ function bindSignupForm() {
   });
 }
 
+function updateUserSettingsTile() {
+  const user = getCurrentUser();
+  const nameEl = document.getElementById('user-display-name');
+  const emailEl = document.getElementById('user-display-email');
+  const logoutBtn = document.getElementById('btn-logout');
+
+  if (user) {
+    if (nameEl) nameEl.textContent = user.name || (user.orgName ? `${user.orgName}` : 'User');
+    if (emailEl) emailEl.textContent = user.email || 'Registered User';
+    if (logoutBtn) logoutBtn.classList.remove('hidden');
+  } else {
+    if (nameEl) nameEl.textContent = 'Guest';
+    if (emailEl) emailEl.textContent = 'Not logged in';
+    if (logoutBtn) logoutBtn.classList.add('hidden');
+  }
+}
+
 // ── Bootstrap ────────────────────────────────────────────────────
 let bootstrapped = false;
 async function bootstrapApp() {
   if (bootstrapped) return;
   bootstrapped = true;
+  updateUserSettingsTile();
+
+  try {
+    const cfgRes = await fetch('/api/config');
+    const cfg = await cfgRes.json();
+    window.SUPABASE_URL = cfg.supabaseUrl;
+    window.SUPABASE_ANON = cfg.supabaseAnonKey;
+    if (typeof initSupabase === 'function') {
+      initSupabase();
+    }
+  } catch (err) {
+    console.warn('Could not fetch backend config:', err);
+  }
+
   const lang = localStorage.getItem('language') || 'en';
   initI18n(lang);
   applyTranslations();
   document.getElementById('current-language-label').textContent = LANGUAGES[lang]?.name || 'English';
+  updateSavedRoutesCount();
 
-  // Get location
+  // Get location — robust multi-fallback chain
   let lat, lng;
+  let locationMethod = 'unknown';
+  
+  // Attempt 1: Browser GPS (most accurate)
   try {
     const pos = await startLocationTracking();
     lat = pos.coords.latitude; lng = pos.coords.longitude;
+    const initialAccuracy = pos.coords.accuracy;
+    locationMethod = 'gps';
     userLocation = { lat, lng };
     document.getElementById('nav-address').textContent = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
     throttledReverseGeocode(lat, lng).then(addr => {
       if (addr) document.getElementById('nav-address').textContent = addr;
     });
+
+    // If the initial fix is coarse, schedule a background improvement
+    if (initialAccuracy > 150) {
+      console.warn(`[Location] Initial fix accuracy ${initialAccuracy.toFixed(0)}m is coarse, will refine...`);
+      toast('📍 Improving location accuracy…', 'info', 3000);
+      // Try to get a better fix in the background
+      setTimeout(async () => {
+        try {
+          const loc = await refreshUserLocation();
+          console.log('[Location] Background refinement successful');
+        } catch {
+          console.warn('[Location] Background refinement failed');
+        }
+      }, 2000);
+    }
   } catch {
-    lat = 20.5937; lng = 78.9629;
-    userLocation = { lat, lng };
-    document.getElementById('nav-address').textContent = 'Approximate location';
-    toast('GPS denied — using demo location', 'warning', 5000);
+    console.warn('[Location] GPS failed, trying IP geolocation...');
+
+    // Attempt 2: Multiple IP geolocation services (try in order until one works)
+    const ipApis = [
+      {
+        url: 'https://ipwho.is/',
+        parse: d => d.success !== false ? { lat: d.latitude, lng: d.longitude, city: d.city, region: d.region } : null
+      },
+      {
+        url: 'https://ip-api.com/json/?fields=lat,lon,city,regionName,status',
+        parse: d => d.status === 'success' ? { lat: d.lat, lng: d.lon, city: d.city, region: d.regionName } : null
+      },
+      {
+        url: 'https://ipapi.co/json/',
+        parse: d => d.latitude ? { lat: d.latitude, lng: d.longitude, city: d.city, region: d.region } : null
+      }
+    ];
+
+    let ipLocation = null;
+    for (const api of ipApis) {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 4000);
+        const res = await fetch(api.url, { signal: controller.signal });
+        clearTimeout(timeoutId);
+        const data = await res.json();
+        ipLocation = api.parse(data);
+        if (ipLocation) break;
+      } catch (e) {
+        console.warn(`[Location] IP API ${api.url} failed:`, e.message);
+      }
+    }
+
+    if (ipLocation) {
+      lat = ipLocation.lat; lng = ipLocation.lng;
+      locationMethod = 'ip';
+      userLocation = { lat, lng };
+      const locText = ipLocation.city ? `${ipLocation.city}, ${ipLocation.region}` : 'Approximate location';
+      document.getElementById('nav-address').textContent = locText;
+      toast('📍 IP-based location — long-press the map to set your exact position', 'info', 6000);
+    } else {
+      // Attempt 3: Hardcoded India center
+      lat = 20.5937; lng = 78.9629;
+      locationMethod = 'fallback';
+      userLocation = { lat, lng };
+      document.getElementById('nav-address').textContent = 'Location unavailable';
+      toast('📍 Could not detect location — long-press the map to set it manually', 'warning', 8000);
+    }
   }
 
   // Init map
   initMap(lat, lng, (id) => selectService(id));
 
-  // Fetch services
-  document.getElementById('loader-status').textContent = 'Fetching nearby services…';
-  const services = await fetchNearbyServices(lat, lng, 'all', 10000);
-  renderServices(services);
-  if (services.length) toast(`Found ${services.length} services near you`, 'success');
+  const SERVICE_TYPES = ['hospital','police','ambulance','pharmacy','towing','puncture','fire','trauma'];
+
+  // Handle manual location setting (long press / right click on map)
+  window._onMapLongPress = async (newLat, newLng) => {
+    lat = newLat; lng = newLng;
+    userLocation = { lat, lng };
+    updateUserMarker(lat, lng);
+    document.getElementById('nav-address').textContent = `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+    toast('📍 Location updated manually', 'success');
+    
+    throttledReverseGeocode(lat, lng).then(addr => {
+      if (addr) document.getElementById('nav-address').textContent = addr;
+    });
+
+    // Clear caches and re-fetch for new location
+    const loaderStatus = document.getElementById('loader-status');
+    if (loaderStatus) loaderStatus.textContent = 'Fetching nearby services…';
+    document.getElementById('services-list').innerHTML = '<div class="empty-state"><span class="empty-icon loading-spin">⏳</span><p>Searching nearby services…</p></div>';
+    
+    let freshAll = [];
+    for (const t of SERVICE_TYPES) {
+      try {
+        const results = await fetchNearbyServices(lat, lng, t, 10000);
+        if (results.length) {
+          localStorage.setItem(`cache_${t}`, JSON.stringify(results));
+          freshAll.push(...results);
+          renderServices(freshAll);
+        } else {
+          localStorage.removeItem(`cache_${t}`);
+        }
+      } catch (e) {}
+    }
+    if (freshAll.length) {
+      toast(`Found ${freshAll.length} services near you`, 'success');
+    } else {
+      document.getElementById('services-list').innerHTML = '<div class="empty-state"><span class="empty-icon">🔍</span><p>No services found nearby</p></div>';
+    }
+  };
+
+  // Fetch services — progressive per-category loading
+  const loaderStatus = document.getElementById('loader-status');
+  if (loaderStatus) loaderStatus.textContent = 'Fetching nearby services…';
+  
+  // Step 1: Immediately show any cached services
+  let cachedAll = [];
+  for (const t of SERVICE_TYPES) {
+    try {
+      const c = JSON.parse(localStorage.getItem(`cache_${t}`) || '[]');
+      if (c.length) cachedAll.push(...c);
+    } catch {}
+  }
+  if (cachedAll.length) {
+    renderServices(cachedAll);
+  } else {
+    document.getElementById('services-list').innerHTML = '<div class="empty-state"><span class="empty-icon loading-spin">⏳</span><p>Searching nearby services…</p></div>';
+  }
+
+  // Step 2: Fetch each category individually in background
+  (async () => {
+    let freshAll = [];
+    for (const t of SERVICE_TYPES) {
+      try {
+        const results = await fetchNearbyServices(lat, lng, t, 10000);
+        if (results.length) {
+          localStorage.setItem(`cache_${t}`, JSON.stringify(results));
+          freshAll.push(...results);
+          renderServices(freshAll);
+        }
+      } catch (e) {
+        console.warn(`[Bootstrap] Failed to fetch ${t}:`, e);
+      }
+      // Small delay between requests to avoid Overpass rate limiting
+      await new Promise(r => setTimeout(r, 600));
+    }
+    if (freshAll.length) {
+      renderServices(freshAll);
+      toast(`Found ${freshAll.length} services near you`, 'success');
+    } else if (!cachedAll.length) {
+      document.getElementById('services-list').innerHTML = '<div class="empty-state"><span class="empty-icon">🔍</span><p>No services found nearby</p><p style="font-size:0.75rem;color:var(--text-3);margin-top:4px">Try tapping a tile on the home screen</p></div>';
+    }
+  })();
 
   // Live responders (only if Firebase is configured)
   try { listenToLiveResponders(); } catch(e) { console.warn('Firebase not configured, skipping live responders'); }
 
-  // Watch location
+  // Watch location — update marker AND address on each GPS fix
   watchUserLocation((lat, lng, acc) => {
     userLocation = { lat, lng };
+    updateUserMarker(lat, lng);
     throttledReverseGeocode(lat, lng).then(addr => {
       if (addr) document.getElementById('nav-address').textContent = addr;
     });
@@ -799,20 +1114,42 @@ async function bootstrapApp() {
   // Accident detection
   initAccidentDetection(() => showAccidentPopup());
 
-  // Auto-refresh services every 3 min
+  // Auto-refresh services every 3 min (per-category)
   setInterval(async () => {
     if (!userLocation) return;
-    const fresh = await fetchNearbyServices(userLocation.lat, userLocation.lng, 'all', 10000);
-    renderServices(fresh);
+    let freshAll = [];
+    for (const t of SERVICE_TYPES) {
+      try {
+        const results = await fetchNearbyServices(userLocation.lat, userLocation.lng, t, 10000);
+        if (results.length) {
+          localStorage.setItem(`cache_${t}`, JSON.stringify(results));
+          freshAll.push(...results);
+        }
+      } catch {}
+      await new Promise(r => setTimeout(r, 600));
+    }
+    if (freshAll.length) renderServices(freshAll);
   }, 180000);
 }
 
 // Expose toast for use by map module
 window._toastFn = toast;
 async function init() {
+  // Check for medical view parameter FIRST (QR scan landing)
+  const urlParams = new URLSearchParams(window.location.search);
+  if (urlParams.has('medical_view')) {
+    // Medical docs module will handle rendering the medical card
+    initMedicalDocs({ toast });
+    // Hide loader immediately
+    const ls = document.getElementById('loading-screen');
+    if (ls) { ls.classList.add('fade-out'); setTimeout(() => ls.remove(), 300); }
+    return; // Don't init the rest of the app
+  }
+
   initStorage();
   bindSignupForm();
   bindEvents();
+  initMedicalDocs({ toast });
 
   document.getElementById('loader-status').textContent = 'Loading…';
 
@@ -826,7 +1163,24 @@ async function init() {
   }, 1200);
 
   if (!isSignedUp) {
-    showSignup();
+    // Show login screen with dual-role selector
+    document.getElementById('login-screen').classList.remove('hidden');
+    document.getElementById('signup-screen').classList.add('hidden');
+    document.getElementById('main-app').classList.add('hidden');
+
+    // Initialize auth UI
+    initAuthUI({
+      toast,
+      onAuthComplete: async () => {
+        document.getElementById('login-screen').classList.add('hidden');
+        document.getElementById('otp-email-screen').classList.add('hidden');
+        document.getElementById('otp-phone-screen').classList.add('hidden');
+        document.getElementById('pending-review-screen').classList.add('hidden');
+        showSignup();
+      }
+    });
+    initProviderDocUpload();
+
     const lang = localStorage.getItem('language') || 'en';
     initI18n(lang);
     applyTranslations();
@@ -837,3 +1191,199 @@ async function init() {
 }
 
 init();
+
+// --- Medical Profile Logic ---
+window.saveMedicalProfile = function() {
+  const profile = {
+    blood: document.getElementById('mp-blood').value,
+    allergies: Array.from(document.querySelectorAll('input[name="mp-allergies"]:checked')).map(cb => {
+      if (cb.value === 'Other') {
+        return 'Other: ' + document.getElementById('mp-allergies-other-text').value;
+      }
+      return cb.value;
+    }),
+    conditions: Array.from(document.querySelectorAll('input[name="mp-conditions"]:checked')).map(cb => {
+      if (cb.value === 'Other') {
+        return 'Other: ' + document.getElementById('mp-conditions-other-text').value;
+      }
+      return cb.value;
+    }),
+    meds: Array.from(document.querySelectorAll('input[name="mp-meds"]:checked')).map(cb => {
+      if (cb.value === 'Other') {
+        return 'Other: ' + document.getElementById('mp-meds-other-text').value;
+      }
+      return cb.value;
+    }),
+    surgeries: Array.from(document.querySelectorAll('input[name="mp-surgeries"]:checked')).map(cb => {
+      if (cb.value === 'Other') {
+        return 'Other: ' + document.getElementById('mp-surgeries-other-text').value;
+      }
+      return cb.value;
+    }),
+    notes: document.getElementById('mp-notes').value
+  };
+  localStorage.setItem('medical_profile', JSON.stringify(profile));
+  alert('Medical profile saved successfully!');
+  window.closeModal('medical-profile-modal');
+};
+
+window.loadMedicalProfile = function() {
+  const data = localStorage.getItem('medical_profile');
+  if (!data) return;
+  try {
+    const profile = JSON.parse(data);
+    if (profile.blood) document.getElementById('mp-blood').value = profile.blood;
+    if (profile.notes) document.getElementById('mp-notes').value = profile.notes;
+
+    const checkBoxes = (name, values) => {
+      if (!values) return;
+      values.forEach(val => {
+        if (val.startsWith('Other: ')) {
+          const cb = document.querySelector(`input[name="${name}"][value="Other"]`);
+          if (cb) cb.checked = true;
+          const textInput = document.getElementById(`${name}-other-text`);
+          if (textInput) {
+            textInput.style.display = 'block';
+            textInput.value = val.replace('Other: ', '');
+          }
+        } else {
+          const cb = document.querySelector(`input[name="${name}"][value="${val}"]`);
+          if (cb) cb.checked = true;
+        }
+      });
+    };
+
+    checkBoxes('mp-allergies', profile.allergies);
+    checkBoxes('mp-conditions', profile.conditions);
+    checkBoxes('mp-meds', profile.meds);
+    checkBoxes('mp-surgeries', profile.surgeries);
+  } catch (e) {
+    console.error('Failed to load medical profile:', e);
+  }
+};
+
+document.getElementById('btn-save-medical')?.addEventListener('click', window.saveMedicalProfile);
+
+['mp-allergies', 'mp-conditions', 'mp-meds', 'mp-surgeries'].forEach(name => {
+  const cbs = document.querySelectorAll(`input[name="${name}"]`);
+  cbs.forEach(cb => {
+    cb.addEventListener('change', () => {
+      if (cb.value === 'Other') {
+        const textInput = document.getElementById(`${name}-other-text`);
+        if (textInput) textInput.style.display = cb.checked ? 'block' : 'none';
+      }
+    });
+  });
+});
+
+// ── Saved Offline Routes Logic ────────────────────────────────────
+function getSavedRoutes() {
+  const routes = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key && key.startsWith('saved_route_')) {
+      try {
+        routes.push({
+          key,
+          svcId: key.replace('saved_route_', ''),
+          data: JSON.parse(localStorage.getItem(key))
+        });
+      } catch (e) {
+        console.error('Failed to parse saved route:', key, e);
+      }
+    }
+  }
+  return routes;
+}
+
+function updateSavedRoutesCount() {
+  const count = getSavedRoutes().length;
+  const badge = document.getElementById('home-saved-routes-count');
+  if (badge) {
+    badge.textContent = count;
+  }
+  const banner = document.getElementById('home-saved-routes-btn');
+  if (banner) {
+    banner.classList.toggle('hidden', count === 0);
+  }
+}
+
+function renderSavedRoutesList() {
+  const routes = getSavedRoutes();
+  const list = document.getElementById('saved-routes-list');
+  if (!list) return;
+
+  if (routes.length === 0) {
+    list.innerHTML = `<div class="empty-state"><span>📂</span><p>No saved routes found</p></div>`;
+    return;
+  }
+
+  list.innerHTML = routes.map(r => {
+    const svc = r.data.svc;
+    const cfg = CATEGORY_CONFIG[svc.cat] || { icon: '📍', label: svc.cat };
+    return `
+      <div class="saved-route-card">
+        <div class="saved-route-icon">${cfg.icon}</div>
+        <div class="saved-route-info">
+          <div class="saved-route-name">${svc.name}</div>
+          <div class="saved-route-meta">
+            <span>📏 ${r.data.dist} km</span>
+            <span>⏱ ${r.data.mins < 60 ? `${r.data.mins} min` : `${Math.floor(r.data.mins/60)}h ${r.data.mins%60}m`}</span>
+          </div>
+        </div>
+        <div class="saved-route-actions">
+          <button class="saved-route-btn-nav" onclick="window._viewSavedRouteOffline('${r.svcId}')">Navigate</button>
+          <button class="saved-route-btn-del" onclick="window._deleteSavedRoute('${r.svcId}')">🗑</button>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+window._viewSavedRouteOffline = function(svcId) {
+  const savedRouteData = localStorage.getItem(`saved_route_${svcId}`);
+  if (!savedRouteData) {
+    toast('Saved route data not found', 'error');
+    return;
+  }
+  try {
+    const savedRoute = JSON.parse(savedRouteData);
+    const svc = savedRoute.svc;
+    closeModal('saved-routes-modal');
+    
+    // Switch to map tab
+    switchTab('map');
+    
+    // Draw the route offline
+    drawOfflineRoute(savedRoute.coords);
+    
+    // Set ETA card metadata
+    const cfg = CATEGORY_CONFIG[svc.cat] || { icon: '📍', label: svc.cat };
+    document.getElementById('eta-icon').textContent = cfg.icon;
+    document.getElementById('eta-name').textContent = svc.name;
+    document.getElementById('eta-type').textContent = cfg.label;
+    document.getElementById('eta-distance').textContent = `${savedRoute.dist} km (saved)`;
+    document.getElementById('eta-time').textContent = savedRoute.mins < 60 ? `${savedRoute.mins} min` : `${Math.floor(savedRoute.mins/60)}h ${savedRoute.mins%60}m`;
+    document.getElementById('eta-card').classList.remove('hidden');
+    
+    // Select the service card / marker
+    selectedServiceId = svcId;
+    flyTo(svc.lat, svc.lng, 15);
+    
+    toast(`Loaded offline route to ${svc.name}`, 'success');
+  } catch (err) {
+    console.error('Failed to load offline route from list:', err);
+    toast('Failed to load offline route', 'error');
+  }
+};
+
+window._deleteSavedRoute = function(svcId) {
+  localStorage.removeItem(`saved_route_${svcId}`);
+  renderSavedRoutesList();
+  updateSavedRoutesCount();
+  toast('Saved route deleted', 'info');
+};
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.loadMedicalProfile();
+});

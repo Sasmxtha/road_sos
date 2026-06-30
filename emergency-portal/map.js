@@ -32,6 +32,13 @@ export function initMap(lat, lng, onServiceSelect) {
 
   // Expose map invalidate for tab switching
   window._mapInvalidate = () => map?.invalidateSize();
+
+  // Allow setting location manually
+  map.on('contextmenu', (e) => {
+    if (window._onMapLongPress) {
+      window._onMapLongPress(e.latlng.lat, e.latlng.lng);
+    }
+  });
 }
 
 export function updateUserMarker(lat, lng) {
@@ -45,20 +52,39 @@ export function renderServiceMarkers(services, categoryConfig, onSelect) {
 
   if (!map) return markers;
 
+  const bounds = [];
+
   services.forEach(s => {
-    const cfg = categoryConfig[s.cat] || { icon: '📍', color: '#8B949E' };
-    const marker = L.marker([s.lat, s.lng], { icon: makePinIcon(cfg.icon, cfg.color, 32) }).addTo(map);
+    const cfg = categoryConfig[s.cat] || categoryConfig['hospital'];
+    
+    // Validate coordinates before creating markers
+    const lat = s.lat ?? s.center?.lat;
+    const lon = s.lng ?? s.center?.lon ?? s.lon; // Handle both lng and lon naming
+
+    if (lat == null || lon == null || isNaN(lat) || isNaN(lon)) {
+      return; // Skip items without valid coordinates
+    }
+
+    console.log(s.name, lat, lon);
+
+    // Ensure Leaflet markers use: L.marker([lat, lon])
+    const marker = L.marker([lat, lon], { icon: makePinIcon(cfg.icon, cfg.color, 32) }).addTo(map);
     const dist = s.distKm < 1 ? `${(s.distKm*1000).toFixed(0)}m` : `${s.distKm.toFixed(1)}km`;
     marker.bindPopup(`
       <div style="min-width:180px">
         <div class="popup-title">${cfg.icon} ${s.name}</div>
         <div class="popup-type">${cfg.label}</div>
-        <div class="popup-meta">📏 ${dist}${s.phone?`<br>📞 ${s.phone}`:''}${s.opening?`<br>🕐 ${s.opening}`:''}</div>
+        <div class="popup-meta">📍 ${dist}${s.phone?`<br>📞 ${s.phone}`:''}${s.opening?`<br>🕒 ${s.opening}`:''}</div>
         <button class="popup-btn" onclick="window._selectService('${s.id}')">Get Directions</button>
       </div>`);
     marker.on('click', () => onSelect(s.id));
     markers[s.id] = marker;
+    bounds.push([lat, lon]);
   });
+
+  if (bounds.length > 0) {
+    map.fitBounds(bounds, { padding: [30, 30] });
+  }
 
   return markers;
 }
@@ -66,6 +92,8 @@ export function renderServiceMarkers(services, categoryConfig, onSelect) {
 export function flyTo(lat, lng, zoom = 15) {
   map?.flyTo([lat, lng], zoom, { duration: 1 });
 }
+
+let offlineRouteLine = null;
 
 export function getRoute(userLocation, svc, onRouteFound) {
   if (!map || !userLocation) return;
@@ -79,16 +107,26 @@ export function getRoute(userLocation, svc, onRouteFound) {
   }).addTo(map);
 
   routingControl.on('routesfound', e => {
-    const r = e.routes[0].summary;
-    onRouteFound((r.totalDistance/1000).toFixed(1), Math.round(r.totalTime/60));
+    const route = e.routes[0];
+    const r = route.summary;
+    const coords = route.coordinates.map(c => [c.lat, c.lng]);
+    onRouteFound((r.totalDistance/1000).toFixed(1), Math.round(r.totalTime/60), coords);
   });
   routingControl.on('routingerror', () => {
     window._toastFn?.('Routing failed. Check connection.', 'error');
   });
 }
 
+export function drawOfflineRoute(coords) {
+  if (!map || !coords || !coords.length) return;
+  clearRoute();
+  offlineRouteLine = L.polyline(coords, { color: '#E53935', weight: 4, opacity: 0.85 }).addTo(map);
+  map.fitBounds(offlineRouteLine.getBounds(), { padding: [30, 30] });
+}
+
 export function clearRoute() {
   if (routingControl && map) { map.removeControl(routingControl); routingControl = null; }
+  if (offlineRouteLine && map) { map.removeLayer(offlineRouteLine); offlineRouteLine = null; }
 }
 
 // Expose for responder markers
