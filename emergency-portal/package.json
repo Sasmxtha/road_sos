@@ -4,7 +4,7 @@
   "description": "RoadSOS — Emergency Road Accident Response Web App",
   "type": "module",
   "scripts": {
-    "start": "node server.js",
+    "start": "serve .",
     "dev": "node server.js",
     "build": "echo 'Build complete'"
   },
