@@ -1,7 +1,5 @@
 server.js
 start-server.bat
-package.json
-package-lock.json
 railway.json
 netlify.toml
 README.md
