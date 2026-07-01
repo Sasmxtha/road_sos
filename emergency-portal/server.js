@@ -59,9 +59,13 @@ app.post('/api/chat', async (req, res) => {
 // Serve the frontend static files
 app.use(express.static(__dirname));
 
-// Fallback to index.html for SPA routing (if needed)
-app.use((req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
+// Fallback to index.html for SPA routing (only for HTML navigation, not static assets)
+app.use((req, res, next) => {
+  if (req.method === 'GET' && !req.path.includes('.')) {
+    res.sendFile(path.join(__dirname, 'index.html'));
+  } else {
+    res.status(404).send('Not found');
+  }
 });
 
 app.listen(PORT, '0.0.0.0', () => {
